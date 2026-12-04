@@ -39,7 +39,7 @@ npx github:p32929/Clixad-pow
 or install it globally:
 
 ```bash
-npm install -g github:p32929/Clixad-pow
+npm install -g https://github.com/p32929/Clixad-pow/archive/refs/heads/main.tar.gz
 ```
 
 Then run `clixad`.
