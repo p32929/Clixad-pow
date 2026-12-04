@@ -78,8 +78,8 @@ describe("what the REPL says when it opens", () => {
 
   it("names a newer release once, and says nothing when there is none", async () => {
     const newer = render(<App client={client({ latest: "999.0.0" })} config={config("gpt-5-nano")} wallet={wallet} />);
-    await frameIn(newer.lastFrame, { has: [`clixad 999.0.0 is out (you have ${VERSION})`] });
-    expect(strip(newer.lastFrame() ?? "")).toContain(`clixad 999.0.0 is out (you have ${VERSION})`);
+    await frameIn(newer.lastFrame, { has: [`clixad-pow 999.0.0 is out (you have ${VERSION})`] });
+    expect(strip(newer.lastFrame() ?? "")).toContain(`clixad-pow 999.0.0 is out (you have ${VERSION})`);
 
     const same = render(<App client={client({ latest: VERSION })} config={config("gpt-5-nano")} wallet={wallet} />);
     await tick();

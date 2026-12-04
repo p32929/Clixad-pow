@@ -165,7 +165,7 @@ export function freeHelpLine(
  * The line a one-shot command prints under "Out of credits" when something is
  * still free, or undefined.
  *
- * Runnable from a shell, since that is where it is read: `clixad model <id>`,
+ * Runnable from a shell, since that is where it is read: `clixad-pow model <id>`,
  * never `/model`, which is `NOT_SIGNED_IN`'s lesson about naming a command the
  * reader cannot type where they are.
  */
@@ -177,6 +177,6 @@ export function freeAlternativeLine(
   if (!first) return undefined;
   return (
     `${first.id} is still free today (${turns(first.turnsLeft)}). ` +
-    `Switch with \`clixad model ${first.id}\`${rerun ? " and run it again" : ""}.`
+    `Switch with \`clixad-pow model ${first.id}\`${rerun ? " and run it again" : ""}.`
   );
 }

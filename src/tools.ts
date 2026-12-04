@@ -190,7 +190,7 @@ export interface ToolContext {
   webSearch?: (query: string, opts: { count?: number; signal?: AbortSignal }) => Promise<WebSearchOutcome>;
   /**
    * Put a multiple-choice question to the user and wait for the answer. Absent
-   * = nobody is watching (`clixad -p`), and the tool raises rather than picking
+   * = nobody is watching (`clixad-pow -p`), and the tool raises rather than picking
    * a default, because a default is an answer the user did not give.
    */
   askUser?: (req: AskUserRequest) => Promise<string>;
@@ -212,7 +212,7 @@ export interface ToolContext {
   /**
    * Show the person watching what a tool did, beside its result: today the
    * lines a write changed. Never sent to the model, which is told what it is
-   * always told. Absent (a sub-agent, `clixad -p`) means nobody is drawing it.
+   * always told. Absent (a sub-agent, `clixad-pow -p`) means nobody is drawing it.
    */
   present?: (view: DiffView) => void;
   /** Background command registry. Defaults to the process-wide one. */

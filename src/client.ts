@@ -113,7 +113,7 @@ export interface ModelInfo {
 }
 
 /**
- * The column the `/model` picker and `clixad models` print beside a model id,
+ * The column the `/model` picker and `clixad-pow models` print beside a model id,
  * padded to one width: its class, and `locked` for a premium model this
  * account cannot use yet.
  *
@@ -1301,7 +1301,7 @@ async function refusal429(res: Response): Promise<Error> {
  * answer arrived.
  *
  * It exists because Node reports every one of those as a bare
- * `TypeError: fetch failed`, and that is what `clixad models` used to print on
+ * `TypeError: fetch failed`, and that is what `clixad-pow models` used to print on
  * a train with no signal: two words, no host, no cause and nothing to do. The
  * message names the host and the low-level code and says what to try.
  *
@@ -1313,7 +1313,7 @@ async function refusal429(res: Response): Promise<Error> {
  * generated and billed, so that case says to check the balance before sending
  * it again, `EdgeOutage`'s "interrupted" rule for the same reason. It names no
  * command for that: the same sentence is read at the REPL, where it is
- * `/wallet`, and after a one-shot command, where it is `clixad wallet`, and an
+ * `/wallet`, and after a one-shot command, where it is `clixad-pow wallet`, and an
  * instruction that cannot be carried out where it is read is a dead end. An abort is
  * never one of these: esc and ctrl+c are reported as "(stopped)" by the caller,
  * and turning them into a network error would say the connection failed when
@@ -1425,7 +1425,7 @@ function withClientHeader(init?: RequestInit): RequestInit {
 
 export class AuthError extends Error {
   constructor() {
-    super("Not logged in. Run `clixad login` first.");
+    super("Not logged in. Run `clixad-pow login` first.");
     this.name = "AuthError";
   }
 }
@@ -1437,7 +1437,7 @@ export class AuthError extends Error {
  * JSON. Anything else sitting on the gateway URL — a platform's SSO/deployment
  * protection page, an auth proxy, a corporate egress gateway, a tunnel that has
  * expired — also answers 401, and typically with HTML. Mapping every 401 to
- * `AuthError` told those users to run `clixad login`, which cannot possibly
+ * `AuthError` told those users to run `clixad-pow login`, which cannot possibly
  * help: the login request is served by the same URL and fails the same way. The
  * fix is cheap and the failure it prevents is a loop with no exit.
  *
@@ -1520,7 +1520,7 @@ export class GatewayClient {
    * Set by the REPL, unset everywhere else. A transport that silently changes
    * itself is a thing the user should be able to see — it explains the pause,
    * and it is the difference between "the tool is being slow" and "something in
-   * front of the gateway rejected that request". Left unset for `clixad -p` and
+   * front of the gateway rejected that request". Left unset for `clixad-pow -p` and
    * the one-shot commands, whose stdout exists to be piped.
    */
   onNotice?: (text: string) => void;
@@ -1772,7 +1772,7 @@ export class GatewayClient {
    *
    * **This one throws**, unlike `claimStreak` and `sendFeedback`. Those two
    * decorate something that already works and a failure costs a line of chrome;
-   * this *is* the command — `clixad refer` with nothing to print is a command
+   * this *is* the command — `clixad-pow refer` with nothing to print is a command
    * that did not run, and saying so beats printing an empty summary.
    */
   async referral(signal?: AbortSignal): Promise<ReferralInfo> {
@@ -1905,7 +1905,7 @@ export class GatewayClient {
   private retired: Record<string, string> = {};
 
   /**
-   * The newest `clixad` published to npm, as the gateway last read it, or
+   * The newest `clixad-pow` published to npm, as the gateway last read it, or
    * undefined when it did not say. Undefined means unknown, never up to date.
    */
   get latestCli(): string | undefined {
@@ -1961,7 +1961,7 @@ export class GatewayClient {
   /**
    * `premium: true` asks for premium access too, which costs the gateway a read
    * of this account's whole ledger. Asked for where it is shown (`/model`,
-   * `clixad models`), never by the polls `/earn` and a purchase run.
+   * `clixad-pow models`), never by the polls `/earn` and a purchase run.
    */
   async wallet(signal?: AbortSignal, opts: { premium?: boolean } = {}): Promise<WalletInfo> {
     const url = `${this.config.gatewayUrl}/v1/wallet${opts.premium ? "?premium=1" : ""}`;
@@ -2193,7 +2193,7 @@ export class GatewayClient {
   // browser handoff (`handoffCode` above) to the ad wall, and the reward
   // arrives as a signed postback from the network to the gateway. Nothing comes
   // back to the CLI; a rising balance is the only signal, which is why both
-  // `clixad earn` and the REPL's `/earn` poll `wallet()`.
+  // `clixad-pow earn` and the REPL's `/earn` poll `wallet()`.
 
   /** One POST to the chat route, in whichever transport is currently in use. */
   private sendChat(payload: unknown, encoded: boolean, signal?: AbortSignal): Promise<Response> {
@@ -2468,7 +2468,7 @@ export class GatewayClient {
 }
 
 /**
- * The `clixad` block a completion carries.
+ * The `clixad-pow` block a completion carries.
  *
  * Two fields on a paid call — the shape every published CLI has read since the
  * first release — and three more when the free tier served it. The extra ones

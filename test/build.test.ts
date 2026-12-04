@@ -24,7 +24,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { VERSION } from "../src/version.ts";
 import { CLI_DIR as cliDir, nodeModulesWith } from "./helpers/paths.ts";
 
-const manifest = JSON.parse(readFileSync(join(cliDir, "package.json"), "utf8")) as { bin: { clixad: string } };
+const manifest = JSON.parse(readFileSync(join(cliDir, "package.json"), "utf8")) as { bin: { "clixad-pow": string } };
 let pkg: string;
 let out: string;
 
@@ -70,7 +70,7 @@ describe("the published bundle", () => {
 describe.skipIf(process.platform === "win32")("the command a package manager links", () => {
   // `bin` is what every package manager links, so that is the file checked,
   // whatever build.mjs happens to call its entry.
-  const bin = () => join(pkg, manifest.bin.clixad);
+  const bin = () => join(pkg, manifest.bin["clixad-pow"]);
 
   it("runs as a command, the way a shell starts `clixad`", () => {
     // Through the file's mode and its shebang, never through `node`: a bin
@@ -101,7 +101,7 @@ describe.skipIf(process.platform === "win32")("the command a package manager lin
     ) as { filename: string }[];
     const listing = execFileSync("tar", ["-tvzf", join(pkg, packed[0]!.filename)], { encoding: "utf8" });
     // Both bsdtar and GNU tar print the mode first and the path last.
-    const entry = listing.split("\n").find((line) => line.trimEnd().endsWith(` package/${manifest.bin.clixad}`));
+    const entry = listing.split("\n").find((line) => line.trimEnd().endsWith(` package/${manifest.bin["clixad-pow"]}`));
     expect(entry, listing).toBeDefined();
     expect(entry!.slice(0, 10)).toBe("-rwxr-xr-x");
   }, 60_000);

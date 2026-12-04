@@ -2,7 +2,7 @@
  * Session and input history persistence, next to the config in ~/.clixad.
  *
  *   sessions/<id>.json   one conversation (messages incl. tool results), so
- *                        `clixad --continue` / `--resume` can pick it back up
+ *                        `clixad-pow --continue` / `--resume` can pick it back up
  *   history              the REPL's input history across restarts
  *
  * A session is rewritten whole on every turn rather than appended: compaction
@@ -58,7 +58,7 @@ export type SessionMeta = Omit<StoredSession, "messages"> & {
 /**
  * What a session id may look like before it is turned into a path:
  * `newSessionId`'s shape, and anything else made only of filename-safe
- * characters. `/resume <id>` and `clixad --resume <id>` take it as typed, and
+ * characters. `/resume <id>` and `clixad-pow --resume <id>` take it as typed, and
  * `../config` must not reach the config file through the session directory.
  */
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;

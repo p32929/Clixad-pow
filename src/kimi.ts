@@ -95,7 +95,7 @@ export function buildKimiConfig({ gatewayUrl, token, modelId }: KimiConfigInput)
   const context = contextTokensFor(modelId);
   return [
     "# Clixad Code — auto-generated. Points Kimi CLI at the Clixad gateway",
-    "# (OpenAI-compatible). Regenerated on every `clixad code` run.",
+    "# (OpenAI-compatible). Regenerated on every `clixad-pow code` run.",
     `default_model = ${toml(modelId)}`,
     "default_yolo = false",
     "telemetry = false",
@@ -104,7 +104,7 @@ export function buildKimiConfig({ gatewayUrl, token, modelId }: KimiConfigInput)
     'type = "openai_legacy"',
     `base_url = ${toml(baseUrl)}`,
     `api_key = ${toml(token)}`,
-    // `clixad code` is the Clixad CLI too, and the requests say so.
+    // `clixad-pow code` is the Clixad CLI too, and the requests say so.
     `custom_headers = { ${toml(CLIENT_HEADER)} = "cli/kimi" }`,
     "",
     `[models.${toml(modelId)}]`,
@@ -123,7 +123,7 @@ export function kimiConfigPath(): string {
 const INSTALL_HELP = `Kimi CLI is not installed (or not on PATH).
 
 Clixad Code runs the open-source Kimi CLI (MoonshotAI, Apache-2.0) against your
-Clixad gateway. Install it once, then re-run \`clixad code\`:
+Clixad gateway. Install it once, then re-run \`clixad-pow code\`:
 
   uv tool install kimi-cli        # recommended (https://docs.astral.sh/uv/)
   # or:
@@ -147,7 +147,7 @@ export function runKimiCode(
   opts: RunKimiOptions = {},
 ): Promise<number> {
   if (!config.token) {
-    console.log("Not logged in. Run `clixad login` first.");
+    console.log("Not logged in. Run `clixad-pow login` first.");
     return Promise.resolve(1);
   }
 

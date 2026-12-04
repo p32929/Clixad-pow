@@ -92,7 +92,7 @@ export type EarlyStop = "max_steps" | "repeating";
 
 /**
  * The lines a stopped turn ends on, in the REPL (`repl: true`) or after
- * `clixad -p`.
+ * `clixad-pow -p`.
  *
  * Every time: why it stopped and what to do next. In the REPL the work so far
  * is in the conversation, so "continue" picks it up; a `-p` run keeps no

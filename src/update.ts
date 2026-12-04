@@ -37,7 +37,7 @@ import { fileURLToPath } from "node:url";
 import { isNewerVersion } from "./version.ts";
 
 /** The command a person can always run themselves, and the one every refusal names. */
-export const UPDATE_COMMAND = "npm install -g clixad@latest";
+export const UPDATE_COMMAND = "npm install -g https://github.com/p32929/Clixad-pow/archive/refs/heads/main.tar.gz";
 
 export type Manager = "pnpm" | "yarn" | "bun";
 
@@ -79,6 +79,8 @@ export interface UpdateDeps {
 }
 
 export type UpdateOutcome =
+  /** This fork is not on npm: it is re-installed from GitHub by hand. */
+  | { status: "fork"; command: string }
   | { status: "current"; version: string }
   | { status: "updated"; from: string; to: string }
   | { status: "unsupported"; install: Exclude<Install, { kind: "npm" }> }
@@ -210,6 +212,8 @@ const NOT_PUBLISHED = new Set(["ETARGET", "E404"]);
  * failure is an outcome with the command a person can run instead.
  */
 export async function runUpdate(deps: UpdateDeps, signal: AbortSignal): Promise<UpdateOutcome> {
+  // ponytail: the fork is not on npm, so nothing here installs; the npm path below is kept for reference.
+  if (!signal.aborted) return { status: "fork", command: UPDATE_COMMAND };
   let npmMissing = false;
   const npmRoot = async () => {
     const r = await deps.npm(["root", "-g"], signal).catch(() => undefined);
@@ -264,14 +268,19 @@ export async function runUpdate(deps: UpdateDeps, signal: AbortSignal): Promise<
 /** The lines `/update` prints for an outcome. The first carries the tone. */
 export function updateLines(o: UpdateOutcome): { tone: "good" | "warn" | "error" | "plain"; lines: string[] } {
   switch (o.status) {
+    case "fork":
+      return {
+        tone: "plain",
+        lines: ["clixad-pow is installed from GitHub, not npm, so /update does not install it. To update, run this in a terminal:", `  ${o.command}`],
+      };
     case "current":
-      return { tone: "good", lines: [`clixad ${o.version} is the newest version.`] };
+      return { tone: "good", lines: [`clixad-pow ${o.version} is the newest version.`] };
     case "updated":
       return {
         tone: "good",
         lines: [
           `Updated clixad from ${o.from} to ${o.to}.`,
-          "Restart it to use the new version: /exit, then `clixad --continue` picks this conversation up again.",
+          "Restart it to use the new version: /exit, then `clixad-pow --continue` picks this conversation up again.",
         ],
       };
     case "aborted":
@@ -420,5 +429,5 @@ export function updateNotice(
   if (!latest || !isNewerVersion(latest, current)) return undefined;
   const mark = `${latest}@${today}`;
   if (shown === mark) return undefined;
-  return { text: `clixad ${latest} is out (you have ${current}). /update installs it.`, mark };
+  return { text: `clixad-pow ${latest} is out (you have ${current}). /update shows the install command.`, mark };
 }

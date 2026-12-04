@@ -1,5 +1,5 @@
 {
-  "name": "clixad",
+  "name": "clixad-pow",
   "version": "0.0.1-beta.56",
   "description": "Free AI coding agent in your terminal, funded by rewarded ads.",
   "license": "Apache-2.0",
@@ -13,7 +13,7 @@
     "url": "https://github.com/clixad/cli/issues"
   },
   "bin": {
-    "clixad": "dist/clixad.mjs"
+    "clixad-pow": "dist/clixad.mjs"
   },
   "files": [
     "dist",

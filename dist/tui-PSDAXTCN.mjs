@@ -125,7 +125,7 @@ import {
   webSearchCostLine,
   welcomeBanner,
   withCompactAdvice
-} from "./chunk-QRFBTQGD.mjs";
+} from "./chunk-PGOZP6IK.mjs";
 
 // src/tui/index.tsx
 import "react";
@@ -394,7 +394,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-var UPDATE_COMMAND = "npm install -g clixad@latest";
+var UPDATE_COMMAND = "npm install -g https://github.com/p32929/Clixad-pow/archive/refs/heads/main.tar.gz";
 function runningPackageDir() {
   const dir = fileURLToPath(new URL("..", import.meta.url));
   try {
@@ -470,6 +470,7 @@ var PERMISSION = /* @__PURE__ */ new Set(["EACCES", "EPERM"]);
 var NETWORK = /* @__PURE__ */ new Set(["ENOTFOUND", "ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH"]);
 var NOT_PUBLISHED = /* @__PURE__ */ new Set(["ETARGET", "E404"]);
 async function runUpdate(deps, signal) {
+  if (!signal.aborted) return { status: "fork", command: UPDATE_COMMAND };
   let npmMissing = false;
   const npmRoot = async () => {
     const r2 = await deps.npm(["root", "-g"], signal).catch(() => void 0);
@@ -517,14 +518,19 @@ async function runUpdate(deps, signal) {
 }
 function updateLines(o) {
   switch (o.status) {
+    case "fork":
+      return {
+        tone: "plain",
+        lines: ["clixad-pow is installed from GitHub, not npm, so /update does not install it. To update, run this in a terminal:", `  ${o.command}`]
+      };
     case "current":
-      return { tone: "good", lines: [`clixad ${o.version} is the newest version.`] };
+      return { tone: "good", lines: [`clixad-pow ${o.version} is the newest version.`] };
     case "updated":
       return {
         tone: "good",
         lines: [
           `Updated clixad from ${o.from} to ${o.to}.`,
-          "Restart it to use the new version: /exit, then `clixad --continue` picks this conversation up again."
+          "Restart it to use the new version: /exit, then `clixad-pow --continue` picks this conversation up again."
         ]
       };
     case "aborted":
@@ -654,7 +660,7 @@ function updateNotice(latest, current, shown, today) {
   if (!latest || !isNewerVersion(latest, current)) return void 0;
   const mark = `${latest}@${today}`;
   if (shown === mark) return void 0;
-  return { text: `clixad ${latest} is out (you have ${current}). /update installs it.`, mark };
+  return { text: `clixad-pow ${latest} is out (you have ${current}). /update shows the install command.`, mark };
 }
 
 // src/tui/replay.ts

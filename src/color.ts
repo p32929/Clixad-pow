@@ -1,8 +1,8 @@
 /**
  * Whether this run may emit ANSI, and the palette that asks.
  *
- * The one-shot commands wrote colour unconditionally — `clixad models > list`,
- * `clixad wallet | grep`, `clixad -p "…" > answer.txt` all produced files full
+ * The one-shot commands wrote colour unconditionally — `clixad-pow models > list`,
+ * `clixad-pow wallet | grep`, `clixad-pow -p "…" > answer.txt` all produced files full
  * of `[36m`. That is odd on its own, and it is inconsistent in a way that
  * matters: `sponsor/render.ts` refuses to draw a single decorative row unless
  * the stream is a terminal, `NO_COLOR` is unset and `CI` is unset, and

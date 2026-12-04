@@ -174,7 +174,7 @@ describe("what a web search costs, said before one runs", () => {
 describe("a one-shot command refused for credits", () => {
   it("names a free model with the shell command that switches to it", () => {
     const line = freeAlternativeLine([{ id: "deepseek-v4-flash", turnsLeft: 24 }])!;
-    expect(line).toContain("clixad model deepseek-v4-flash");
+    expect(line).toContain("clixad-pow model deepseek-v4-flash");
     expect(line).not.toContain("/model");
     expect(line).toContain("run it again");
   });

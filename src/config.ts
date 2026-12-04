@@ -390,7 +390,7 @@ export function loadConfig(): CliConfig {
     if (stored.token !== undefined) {
       notices.push(
         `Signed out: the saved account belongs to ${boundTo}, and this run talks to ${config.gatewayUrl}.\n` +
-          `  Sign in again with \`/login\` (or \`clixad login\`).`,
+          `  Sign in again with \`/login\` (or \`clixad-pow login\`).`,
       );
     }
     for (const key of IDENTITY_KEYS) delete config[key];

@@ -2,21 +2,21 @@
  * Clixad CLI entry point.
  *
  * Commands:
- *   clixad login [email] [--invite <code>]
+ *   clixad-pow login [email] [--invite <code>]
  *                            create/attach an account (dev shortcut for now)
- *   clixad logout            forget the stored token
- *   clixad whoami            show current account + balance
- *   clixad models            list models with credit prices and what a task costs
- *   clixad model <id>        set the default model
- *   clixad wallet            show balance, ads today, recent ledger
- *   clixad earn              open the ad wall, wait for the reward to land
- *   clixad refer             print the account's invite code and its standing
- *   clixad redeem <code>     spend a code we handed out
- *   clixad ask "<prompt>"    one-shot completion (scriptable)
- *   clixad agent "<task>"    open the REPL with a task already running
- *   clixad -p "<task>"       headless agent run (read-only tools, no TTY needed)
- *   clixad code ["<task>"]   launch the full Kimi CLI coding agent on the cwd
- *   clixad [--continue|--resume [id]]   interactive coding REPL (default; signs
+ *   clixad-pow logout            forget the stored token
+ *   clixad-pow whoami            show current account + balance
+ *   clixad-pow models            list models with credit prices and what a task costs
+ *   clixad-pow model <id>        set the default model
+ *   clixad-pow wallet            show balance, ads today, recent ledger
+ *   clixad-pow earn              open the ad wall, wait for the reward to land
+ *   clixad-pow refer             print the account's invite code and its standing
+ *   clixad-pow redeem <code>     spend a code we handed out
+ *   clixad-pow ask "<prompt>"    one-shot completion (scriptable)
+ *   clixad-pow agent "<task>"    open the REPL with a task already running
+ *   clixad-pow -p "<task>"       headless agent run (read-only tools, no TTY needed)
+ *   clixad-pow code ["<task>"]   launch the full Kimi CLI coding agent on the cwd
+ *   clixad-pow [--continue|--resume [id]]   interactive coding REPL (default; signs
  *                            you in first if there is no account yet)
  */
 import {
@@ -78,8 +78,8 @@ import { rowTaskHint } from "./estimate.ts";
 /**
  * The one-shot commands' palette, gated on the stream they are writing to.
  *
- * It used to be six unconditional template literals, so `clixad models > list`
- * and `clixad -p "…" | tee` wrote escape codes into a file. `colorEnabled`
+ * It used to be six unconditional template literals, so `clixad-pow models > list`
+ * and `clixad-pow -p "…" | tee` wrote escape codes into a file. `colorEnabled`
  * applies the same rule `title.ts` and the sponsored line already apply — see
  * `color.ts` for why `FORCE_COLOR` wins and `CI` is not consulted.
  *
@@ -132,7 +132,7 @@ async function main() {
       return refer(client, config);
     case "redeem":
       return redeem(client, config, rest[0]);
-    // `clixad buy` is gone, and it is the one removed subcommand that gets a
+    // `clixad-pow buy` is gone, and it is the one removed subcommand that gets a
     // signpost rather than the ordinary "anything that is not a command is a
     // task" fallback. A typo reaching the model is the better failure; this is
     // not a typo — it is what the help output, the terms and every older CLI
@@ -140,7 +140,7 @@ async function main() {
     // starter" to a model, spend credits and do nothing.
     case "buy":
       console.log(c.yellow("Buying credits moved into the REPL."));
-      console.log(c.dim("  Run `clixad` and type /buy — it shows the packs and asks you to confirm."));
+      console.log(c.dim("  Run `clixad-pow` and type /buy — it shows the packs and asks you to confirm."));
       return;
     case "ask":
       return ask(client, config, rest.join(" "));
@@ -170,7 +170,7 @@ async function main() {
     case undefined:
       return repl(client, config, { notices: configNotices });
     default:
-      // `clixad fix the failing test` — one of the first things anyone types,
+      // `clixad-pow fix the failing test` — one of the first things anyone types,
       // and it used to answer `unknown command: fix` and exit 1. A word that is
       // not a subcommand is a task: the REPL opens with it already running,
       // which is what `claude "…"` does. A typo'd subcommand therefore reaches
@@ -189,7 +189,7 @@ async function main() {
 }
 
 /**
- * `clixad login` — the console rendering of the shared flow in `login.ts`.
+ * `clixad-pow login` — the console rendering of the shared flow in `login.ts`.
  *
  * The flow itself (dev shortcut vs device flow, the poll loop, signup-closed)
  * lives there so the REPL's `/login` runs the same one. What is left here is
@@ -200,9 +200,9 @@ async function main() {
  *
  * Returns whether the account was created by this call, which the REPL uses to
  * greet a brand-new account as new rather than as "back". `nextStep` is for the
- * explicit `clixad login` command, which ends at a shell prompt: plenty of
+ * explicit `clixad-pow login` command, which ends at a shell prompt: plenty of
  * accounts never ran a single model call, and the old output stopped at
- * "token stored in …" without saying what to type next. Bare `clixad` signs in
+ * "token stored in …" without saying what to type next. Bare `clixad-pow` signs in
  * and carries on into the REPL, so it has no next step to name.
  */
 async function login(
@@ -232,7 +232,7 @@ async function login(
       const who = account.login ?? account.email ?? "you";
       const suffix = account.login && account.email ? c.dim(` (${account.email})`) : "";
       console.log(c.green(`\n✓ logged in as ${who}`) + suffix);
-      // Grouped, like `clixad wallet` and the TUI. Five figures is where a bare
+      // Grouped, like `clixad-pow wallet` and the TUI. Five figures is where a bare
       // integer starts being read as the wrong number, and this is the first
       // balance anyone sees.
       // No signup bonus since 2026-11-14: a new account starts at 0 with the
@@ -253,7 +253,7 @@ async function login(
       await showStreak(client);
       console.log(c.dim(`  token stored in ${configPath()}`));
       if (opts.nextStep) {
-        console.log(`\n  Next: open a project folder and run ${c.cyan("clixad")} to start coding.`);
+        console.log(`\n  Next: open a project folder and run ${c.cyan("clixad-pow")} to start coding.`);
       }
       return { created: account.created };
     }
@@ -262,7 +262,7 @@ async function login(
       process.exitCode = 1;
       return undefined;
     case "timeout":
-      console.log(c.red("\n  login timed out — run `clixad login` again."));
+      console.log(c.red("\n  login timed out — run `clixad-pow login` again."));
       return undefined;
     case "aborted":
       return undefined;
@@ -315,7 +315,7 @@ function logout(config: CliConfig) {
 }
 
 async function whoami(client: GatewayClient, config: CliConfig) {
-  if (!config.token) return console.log(c.yellow("not logged in — run `clixad login`"));
+  if (!config.token) return console.log(c.yellow("not logged in — run `clixad-pow login`"));
   const w = await client.wallet();
   console.log(`${c.bold(config.email ?? "unknown")}  ·  model ${c.cyan(config.model)}`);
   console.log(`balance: ${c.bold(credits(w.balance))} credits  ·  ${earnedToday(w)}`);
@@ -404,15 +404,15 @@ function printPremiumRefusal(err: PremiumLockedError) {
         : NO_PREMIUM_CREDITS,
     ),
   );
-  console.log(c.yellow(`Run \`clixad earn\` for a survey on the offer walls. Offers pay ${grantLabel(err.grantPerAd)}.`));
+  console.log(c.yellow(`Run \`clixad-pow earn\` for a survey on the offer walls. Offers pay ${grantLabel(err.grantPerAd)}.`));
   if (err.unlockUsd) {
     console.log(
-      c.yellow(`Or buy credits from ${usd(err.unlockUsd)}, which work on every model: start \`clixad\` and type /buy.`),
+      c.yellow(`Or buy credits from ${usd(err.unlockUsd)}, which work on every model: start \`clixad-pow\` and type /buy.`),
     );
   }
   // The budget way on: the bonus credits still work there.
   const freeLine = freeAlternativeLine(err.freeModels);
-  console.log(c.green(freeLine ?? "Your bonus credits still work on budget models: `clixad models` lists them."));
+  console.log(c.green(freeLine ?? "Your bonus credits still work on budget models: `clixad-pow models` lists them."));
   console.log(c.dim("  Nothing was charged for this request."));
 }
 
@@ -447,8 +447,8 @@ async function setModel(client: GatewayClient, config: CliConfig, model?: string
       console.log(
         c.yellow(
           `${model} runs on credits from offer-wall surveys or purchases. ` +
-            "Run `clixad earn` for a survey on the offer walls" +
-            (client.premiumUnlockUsd ? `, or start \`clixad\` and type /buy.` : "."),
+            "Run `clixad-pow earn` for a survey on the offer walls" +
+            (client.premiumUnlockUsd ? `, or start \`clixad-pow\` and type /buy.` : "."),
         ),
       );
     }
@@ -494,7 +494,7 @@ async function showWallet(client: GatewayClient) {
 }
 
 /**
- * `clixad earn` — open the ad wall and wait for the reward to land.
+ * `clixad-pow earn` — open the ad wall and wait for the reward to land.
  *
  * A terminal cannot show an offerwall, so this is a browser handoff, the same
  * one the REPL's paywall uses: mint a single-use code, open the dashboard
@@ -504,7 +504,7 @@ async function showWallet(client: GatewayClient) {
  * the network to the gateway, so a rising balance is the only signal there is.
  */
 async function earn(client: GatewayClient, config: CliConfig) {
-  if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad login` first."));
+  if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad-pow login` first."));
   const before = (await safeWallet(client))?.balance ?? 0;
 
   // The page otherwise asks for an account token the CLI never prints. Falls back
@@ -541,11 +541,11 @@ async function earn(client: GatewayClient, config: CliConfig) {
   console.log(
     c.yellow("\n  Nothing yet — offers can take a while to confirm, and being screened out of one"),
   );
-  console.log(c.yellow("  pays nothing and is normal. Start another, or check `clixad wallet` later."));
+  console.log(c.yellow("  pays nothing and is normal. Start another, or check `clixad-pow wallet` later."));
 }
 
 /**
- * `clixad refer` — print this account's referral code and where it stands.
+ * `clixad-pow refer` — print this account's referral code and where it stands.
  *
  * The code is minted by the gateway on the first read, so this is the command
  * that brings one into existence; there is nothing to set up first. All the
@@ -554,7 +554,7 @@ async function earn(client: GatewayClient, config: CliConfig) {
  * already coloured.
  */
 async function refer(client: GatewayClient, config: CliConfig) {
-  if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad login` first."));
+  if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad-pow login` first."));
   let info;
   try {
     info = await client.referral();
@@ -574,7 +574,7 @@ async function refer(client: GatewayClient, config: CliConfig) {
 }
 
 /**
- * `clixad redeem <code>` — spend a code we handed out.
+ * `clixad-pow redeem <code>` — spend a code we handed out.
  *
  * A refusal is not an error here: an expired or already-spent code is an answer,
  * and the exit code stays 0 for it. What does set a non-zero code is a request
@@ -582,8 +582,8 @@ async function refer(client: GatewayClient, config: CliConfig) {
  * not valid for it — because that is the case a script needs to be able to see.
  */
 async function redeem(client: GatewayClient, config: CliConfig, code?: string) {
-  if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad login` first."));
-  if (!code) return console.error(c.red("usage: clixad redeem <code>"));
+  if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad-pow login` first."));
+  if (!code) return console.error(c.red("usage: clixad-pow redeem <code>"));
 
   let result;
   try {
@@ -599,20 +599,20 @@ async function redeem(client: GatewayClient, config: CliConfig, code?: string) {
 }
 
 async function ask(client: GatewayClient, config: CliConfig, prompt: string) {
-  if (!prompt) return console.error(c.red('usage: clixad ask "your prompt"'));
+  if (!prompt) return console.error(c.red('usage: clixad-pow ask "your prompt"'));
   const messages: ChatMessage[] = [{ role: "user", content: prompt }];
   await runTurn(client, config, messages);
 }
 
 /**
- * `clixad -p "<task>"` — headless agent run for scripts and CI. Every tool is
+ * `clixad-pow -p "<task>"` — headless agent run for scripts and CI. Every tool is
  * allowed (`allowAll`): edits and commands run without asking, because a pipe
  * has nobody to ask. `ask_user` and `exit_plan_mode` fail at once with a note
  * telling the model to carry on, so nothing here waits for a person.
  */
 async function printCmd(client: GatewayClient, config: CliConfig, task: string) {
-  if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad login` first."));
-  if (!task) return console.error(c.red('usage: clixad -p "describe a task"'));
+  if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad-pow login` first."));
+  if (!task) return console.error(c.red('usage: clixad-pow -p "describe a task"'));
   // Ask what this gateway can do before assembling the tools: with no search
   // key, advertising `web_search` costs input tokens on every call and buys a
   // round-trip's worth of error.
@@ -673,11 +673,11 @@ async function printCmd(client: GatewayClient, config: CliConfig, task: string) 
       // and the way is now inside the REPL, so it says which REPL.
       console.log(
         c.yellow(
-          `Run \`clixad earn\` to open the offerwall — offers pay ${grantLabel(err.grantPerAd)}.`,
+          `Run \`clixad-pow earn\` to open the offerwall — offers pay ${grantLabel(err.grantPerAd)}.`,
         ),
       );
       console.log(
-        c.yellow(`Credits can also be bought${packsFromClause(err.cheapestPackUsd)}: start \`clixad\` and type /buy.`),
+        c.yellow(`Credits can also be bought${packsFromClause(err.cheapestPackUsd)}: start \`clixad-pow\` and type /buy.`),
       );
       console.log(c.dim("  Offers you are screened out of pay nothing — that is normal, just start another."));
     } else if (err instanceof AuthError) {
@@ -744,9 +744,9 @@ function printAgentEvent(event: AgentEvent) {
   }
 }
 
-/** `clixad code ["<task>"]` — launch the full Kimi CLI agent on the gateway. */
+/** `clixad-pow code ["<task>"]` — launch the full Kimi CLI agent on the gateway. */
 async function codeCmd(client: GatewayClient, config: CliConfig, rest: string[]) {
-  if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad login` first."));
+  if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad-pow login` first."));
 
   // Friendly pre-flight: surface the balance so an out-of-credits run is obvious.
   const w = await safeWallet(client);
@@ -755,7 +755,7 @@ async function codeCmd(client: GatewayClient, config: CliConfig, rest: string[])
       c.dim(`  wallet: ${credits(w.balance)} credits · model ${config.model} · gateway ${config.gatewayUrl}`),
     );
     if (w.balance <= 0) {
-      console.log(c.yellow("  You're out of credits — run `clixad earn` first, or the agent will hit a paywall."));
+      console.log(c.yellow("  You're out of credits — run `clixad-pow earn` first, or the agent will hit a paywall."));
       // Kimi CLI runs whatever `config.model` says, so a free model is a way on
       // that needs no offer at all. Named with the shell command, since this is
       // printed before Kimi's own prompt takes over the terminal.
@@ -779,7 +779,7 @@ async function repl(
 ) {
   // Listing sessions is just output — no terminal required, and no account
   // either: the files are on this machine. Checked before the sign-in below so
-  // `clixad --resume` never asks for a login it does not need.
+  // `clixad-pow --resume` never asks for a login it does not need.
   if (opts.resume === "pick") {
     const sessions = listSessions(undefined, 20);
     if (!sessions.length) return console.log(c.yellow("no saved sessions yet"));
@@ -804,14 +804,14 @@ async function repl(
     // fail the same way.
     if (!config.token) {
       console.log(c.yellow("Not logged in, and interactive mode needs a terminal."));
-      console.log(c.dim('  Run `clixad login` in a terminal, then `clixad -p "..."` for scripted runs.'));
+      console.log(c.dim('  Run `clixad-pow login` in a terminal, then `clixad-pow -p "..."` for scripted runs.'));
       return;
     }
-    console.log(c.yellow('Interactive mode needs a terminal. Use `clixad -p "..."` for scripted runs.'));
+    console.log(c.yellow('Interactive mode needs a terminal. Use `clixad-pow -p "..."` for scripted runs.'));
     return;
   }
 
-  // `clixad` is the first thing anyone types after installing, and it used to
+  // `clixad-pow` is the first thing anyone types after installing, and it used to
   // answer with a single line telling them to type something else. Run that
   // something else instead: on success the REPL opens on the same run, so an
   // install is one command and a browser tab rather than three. On every
@@ -894,15 +894,15 @@ async function runTurn(client: GatewayClient, config: CliConfig, messages: ChatM
       console.log(c.yellow(shortfallHeadline(err, config.model)));
       const freeLine = freeAlternativeLine(err.freeModels);
       if (freeLine) console.log(c.green(freeLine));
-      // `clixad earn`, not `/earn`: the only caller is `clixad ask`, a one-shot
+      // `clixad-pow earn`, not `/earn`: the only caller is `clixad-pow ask`, a one-shot
       // command with no prompt behind it, so a slash command here is the same
-      // dead end "run `clixad login`" was at the REPL — an instruction that
+      // dead end "run `clixad-pow login`" was at the REPL — an instruction that
       // cannot be carried out where it is read.
       console.log(
-        c.yellow(`Run \`clixad earn\` to open the offerwall — offers pay ${grantLabel(err.grantPerAd)}.`),
+        c.yellow(`Run \`clixad-pow earn\` to open the offerwall — offers pay ${grantLabel(err.grantPerAd)}.`),
       );
       console.log(
-        c.yellow(`Credits can also be bought${packsFromClause(err.cheapestPackUsd)}: start \`clixad\` and type /buy.`),
+        c.yellow(`Credits can also be bought${packsFromClause(err.cheapestPackUsd)}: start \`clixad-pow\` and type /buy.`),
       );
       console.log(c.dim("  Offers you are screened out of pay nothing — that is normal, just start another."));
     } else if (err instanceof AuthError) {
@@ -1002,7 +1002,7 @@ async function startupReads(client: GatewayClient, gatewayUrl: string) {
  *
  * It was one template literal with the padding typed in, and three rows had
  * drifted a column or two out of line. It also led with `login` and `logout`
- * and put the thing almost everybody runs, bare `clixad`, in the last two rows,
+ * and put the thing almost everybody runs, bare `clixad-pow`, in the last two rows,
  * and it never mentioned `/buy` at all.
  */
 function printHelp() {
@@ -1025,13 +1025,13 @@ function printHelp() {
     ["code", '["<task>"]', "launch the Kimi CLI coding agent on this directory"],
     ["--version", "", "print the version and exit"],
   ];
-  const plain = (name: string, arg: string) => `clixad${name ? ` ${name}` : ""}${arg ? ` ${arg}` : ""}`;
+  const plain = (name: string, arg: string) => `clixad-pow${name ? ` ${name}` : ""}${arg ? ` ${arg}` : ""}`;
   const width = Math.max(...rows.map(([name, arg]) => plain(name, arg).length)) + 2;
   const lines = rows.map(([name, arg, desc]) => {
-    const shown = `${c.cyan("clixad")}${name ? ` ${c.cyan(name)}` : ""}${arg ? ` ${arg}` : ""}`;
+    const shown = `${c.cyan("clixad-pow")}${name ? ` ${c.cyan(name)}` : ""}${arg ? ` ${arg}` : ""}`;
     return `  ${shown}${" ".repeat(width - plain(name, arg).length)}${desc}`;
   });
-  console.log(`${c.bold("clixad")}: free AI coding in your terminal, funded by ads
+  console.log(`${c.bold("clixad-pow")}: free AI coding in your terminal, funded by ads
 
 ${lines.join("\n")}
 

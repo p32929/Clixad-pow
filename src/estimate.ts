@@ -218,7 +218,7 @@ export function spendOn(
 }
 
 /**
- * What a `/model` row and `clixad models` say a task costs on that model, from
+ * What a `/model` row and `clixad-pow models` say a task costs on that model, from
  * the conversation as it stands: `task ≈ 31k–164k · not enough (9.8k premium
  * credits)`. The verdict is against what this account may spend on that kind
  * of model (`spendOn`), which on a premium row is its premium credits, named
@@ -253,7 +253,7 @@ export function taskHint(
 /**
  * The task a model row quotes, at `contextTokens` of conversation, or undefined
  * when the gateway sent no task shape. One function for the picker and
- * `clixad models`, so the two say the same thing about the same row.
+ * `clixad-pow models`, so the two say the same thing about the same row.
  */
 export function rowTaskHint(
   model: ModelInfo,

@@ -62,7 +62,7 @@ import {
   toolSchemaFor,
   usd,
   walletSummaryLines
-} from "./chunk-QRFBTQGD.mjs";
+} from "./chunk-PGOZP6IK.mjs";
 
 // src/tui/load.ts
 import * as nodeModule from "node:module";
@@ -141,7 +141,7 @@ async function withProductionReact(load) {
 }
 function loadTui() {
   boundInkCaches();
-  return withProductionReact(() => import("./tui-IMPDBURY.mjs"));
+  return withProductionReact(() => import("./tui-PSDAXTCN.mjs"));
 }
 
 // src/title.ts
@@ -199,7 +199,7 @@ async function main() {
       return refer(client, config);
     case "redeem":
       return redeem(client, config, rest[0]);
-    // `clixad buy` is gone, and it is the one removed subcommand that gets a
+    // `clixad-pow buy` is gone, and it is the one removed subcommand that gets a
     // signpost rather than the ordinary "anything that is not a command is a
     // task" fallback. A typo reaching the model is the better failure; this is
     // not a typo — it is what the help output, the terms and every older CLI
@@ -207,7 +207,7 @@ async function main() {
     // starter" to a model, spend credits and do nothing.
     case "buy":
       console.log(c.yellow("Buying credits moved into the REPL."));
-      console.log(c.dim("  Run `clixad` and type /buy \u2014 it shows the packs and asks you to confirm."));
+      console.log(c.dim("  Run `clixad-pow` and type /buy \u2014 it shows the packs and asks you to confirm."));
       return;
     case "ask":
       return ask(client, config, rest.join(" "));
@@ -275,7 +275,7 @@ async function login(client, config, args, opts = {}) {
       console.log(c.dim(`  token stored in ${configPath()}`));
       if (opts.nextStep) {
         console.log(`
-  Next: open a project folder and run ${c.cyan("clixad")} to start coding.`);
+  Next: open a project folder and run ${c.cyan("clixad-pow")} to start coding.`);
       }
       return { created: account.created };
     }
@@ -284,7 +284,7 @@ async function login(client, config, args, opts = {}) {
       process.exitCode = 1;
       return void 0;
     case "timeout":
-      console.log(c.red("\n  login timed out \u2014 run `clixad login` again."));
+      console.log(c.red("\n  login timed out \u2014 run `clixad-pow login` again."));
       return void 0;
     case "aborted":
       return void 0;
@@ -324,7 +324,7 @@ function logout(config) {
   console.log(c.green("\u2713 logged out"));
 }
 async function whoami(client, config) {
-  if (!config.token) return console.log(c.yellow("not logged in \u2014 run `clixad login`"));
+  if (!config.token) return console.log(c.yellow("not logged in \u2014 run `clixad-pow login`"));
   const w = await client.wallet();
   console.log(`${c.bold(config.email ?? "unknown")}  \xB7  model ${c.cyan(config.model)}`);
   console.log(`balance: ${c.bold(credits(w.balance))} credits  \xB7  ${earnedToday(w)}`);
@@ -374,14 +374,14 @@ function printPremiumRefusal(err) {
       err.premiumCredits > 0 ? `This turn needs about ${err.neededCredits.toLocaleString("en-US")} of those credits, and you have ${err.premiumCredits.toLocaleString("en-US")}.` : NO_PREMIUM_CREDITS
     )
   );
-  console.log(c.yellow(`Run \`clixad earn\` for a survey on the offer walls. Offers pay ${grantLabel(err.grantPerAd)}.`));
+  console.log(c.yellow(`Run \`clixad-pow earn\` for a survey on the offer walls. Offers pay ${grantLabel(err.grantPerAd)}.`));
   if (err.unlockUsd) {
     console.log(
-      c.yellow(`Or buy credits from ${usd(err.unlockUsd)}, which work on every model: start \`clixad\` and type /buy.`)
+      c.yellow(`Or buy credits from ${usd(err.unlockUsd)}, which work on every model: start \`clixad-pow\` and type /buy.`)
     );
   }
   const freeLine = freeAlternativeLine(err.freeModels);
-  console.log(c.green(freeLine ?? "Your bonus credits still work on budget models: `clixad models` lists them."));
+  console.log(c.green(freeLine ?? "Your bonus credits still work on budget models: `clixad-pow models` lists them."));
   console.log(c.dim("  Nothing was charged for this request."));
 }
 async function setModel(client, config, model) {
@@ -404,7 +404,7 @@ async function setModel(client, config, model) {
       console.log(c.yellow(premiumHeadline(client.premiumUnlockUsd)));
       console.log(
         c.yellow(
-          `${model} runs on credits from offer-wall surveys or purchases. Run \`clixad earn\` for a survey on the offer walls` + (client.premiumUnlockUsd ? `, or start \`clixad\` and type /buy.` : ".")
+          `${model} runs on credits from offer-wall surveys or purchases. Run \`clixad-pow earn\` for a survey on the offer walls` + (client.premiumUnlockUsd ? `, or start \`clixad-pow\` and type /buy.` : ".")
         )
       );
     }
@@ -434,7 +434,7 @@ async function showWallet(client) {
   console.log(c.dim(HOW_IT_WORKS.order));
 }
 async function earn(client, config) {
-  if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad login` first."));
+  if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad-pow login` first."));
   const before = (await safeWallet(client))?.balance ?? 0;
   const code = await client.handoffCode();
   const base = config.dashboardUrl.replace(/\/+$/, "");
@@ -463,10 +463,10 @@ async function earn(client, config) {
   console.log(
     c.yellow("\n  Nothing yet \u2014 offers can take a while to confirm, and being screened out of one")
   );
-  console.log(c.yellow("  pays nothing and is normal. Start another, or check `clixad wallet` later."));
+  console.log(c.yellow("  pays nothing and is normal. Start another, or check `clixad-pow wallet` later."));
 }
 async function refer(client, config) {
-  if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad login` first."));
+  if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad-pow login` first."));
   let info;
   try {
     info = await client.referral();
@@ -484,8 +484,8 @@ async function refer(client, config) {
   console.log("");
 }
 async function redeem(client, config, code) {
-  if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad login` first."));
-  if (!code) return console.error(c.red("usage: clixad redeem <code>"));
+  if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad-pow login` first."));
+  if (!code) return console.error(c.red("usage: clixad-pow redeem <code>"));
   let result;
   try {
     result = await client.redeem(code);
@@ -500,13 +500,13 @@ async function redeem(client, config, code) {
 \u2713 ${text}`) + `  \xB7  balance ${c.bold(credits(result.balance))}`);
 }
 async function ask(client, config, prompt) {
-  if (!prompt) return console.error(c.red('usage: clixad ask "your prompt"'));
+  if (!prompt) return console.error(c.red('usage: clixad-pow ask "your prompt"'));
   const messages = [{ role: "user", content: prompt }];
   await runTurn(client, config, messages);
 }
 async function printCmd(client, config, task) {
-  if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad login` first."));
-  if (!task) return console.error(c.red('usage: clixad -p "describe a task"'));
+  if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad-pow login` first."));
+  if (!task) return console.error(c.red('usage: clixad-pow -p "describe a task"'));
   const catalog = await client.models().catch(() => void 0);
   const capabilities = catalog ? client.capabilities : void 0;
   try {
@@ -549,11 +549,11 @@ ${shortfallHeadline(err, config.model)}`));
       if (freeLine) console.log(c.green(freeLine));
       console.log(
         c.yellow(
-          `Run \`clixad earn\` to open the offerwall \u2014 offers pay ${grantLabel(err.grantPerAd)}.`
+          `Run \`clixad-pow earn\` to open the offerwall \u2014 offers pay ${grantLabel(err.grantPerAd)}.`
         )
       );
       console.log(
-        c.yellow(`Credits can also be bought${packsFromClause(err.cheapestPackUsd)}: start \`clixad\` and type /buy.`)
+        c.yellow(`Credits can also be bought${packsFromClause(err.cheapestPackUsd)}: start \`clixad-pow\` and type /buy.`)
       );
       console.log(c.dim("  Offers you are screened out of pay nothing \u2014 that is normal, just start another."));
     } else if (err instanceof AuthError) {
@@ -618,14 +618,14 @@ function printAgentEvent(event) {
   }
 }
 async function codeCmd(client, config, rest) {
-  if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad login` first."));
+  if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad-pow login` first."));
   const w = await safeWallet(client);
   if (w) {
     console.log(
       c.dim(`  wallet: ${credits(w.balance)} credits \xB7 model ${config.model} \xB7 gateway ${config.gatewayUrl}`)
     );
     if (w.balance <= 0) {
-      console.log(c.yellow("  You're out of credits \u2014 run `clixad earn` first, or the agent will hit a paywall."));
+      console.log(c.yellow("  You're out of credits \u2014 run `clixad-pow earn` first, or the agent will hit a paywall."));
       const pick = w.free_tier && w.free_tier.credits_left > 0 ? freeModelToName(w.free_tier, config.model) : void 0;
       if (pick && pick.id !== config.model) {
         console.log(c.green(`  ${freeAlternativeLine([{ id: pick.id, turnsLeft: pick.turns }], { rerun: false })}`));
@@ -656,10 +656,10 @@ async function repl(client, config, opts = {}) {
   if (!process.stdin.isTTY) {
     if (!config.token) {
       console.log(c.yellow("Not logged in, and interactive mode needs a terminal."));
-      console.log(c.dim('  Run `clixad login` in a terminal, then `clixad -p "..."` for scripted runs.'));
+      console.log(c.dim('  Run `clixad-pow login` in a terminal, then `clixad-pow -p "..."` for scripted runs.'));
       return;
     }
-    console.log(c.yellow('Interactive mode needs a terminal. Use `clixad -p "..."` for scripted runs.'));
+    console.log(c.yellow('Interactive mode needs a terminal. Use `clixad-pow -p "..."` for scripted runs.'));
     return;
   }
   let newAccount = false;
@@ -719,10 +719,10 @@ async function runTurn(client, config, messages) {
       const freeLine = freeAlternativeLine(err.freeModels);
       if (freeLine) console.log(c.green(freeLine));
       console.log(
-        c.yellow(`Run \`clixad earn\` to open the offerwall \u2014 offers pay ${grantLabel(err.grantPerAd)}.`)
+        c.yellow(`Run \`clixad-pow earn\` to open the offerwall \u2014 offers pay ${grantLabel(err.grantPerAd)}.`)
       );
       console.log(
-        c.yellow(`Credits can also be bought${packsFromClause(err.cheapestPackUsd)}: start \`clixad\` and type /buy.`)
+        c.yellow(`Credits can also be bought${packsFromClause(err.cheapestPackUsd)}: start \`clixad-pow\` and type /buy.`)
       );
       console.log(c.dim("  Offers you are screened out of pay nothing \u2014 that is normal, just start another."));
     } else if (err instanceof AuthError) {
@@ -798,13 +798,13 @@ function printHelp() {
     ["code", '["<task>"]', "launch the Kimi CLI coding agent on this directory"],
     ["--version", "", "print the version and exit"]
   ];
-  const plain = (name, arg) => `clixad${name ? ` ${name}` : ""}${arg ? ` ${arg}` : ""}`;
+  const plain = (name, arg) => `clixad-pow${name ? ` ${name}` : ""}${arg ? ` ${arg}` : ""}`;
   const width = Math.max(...rows.map(([name, arg]) => plain(name, arg).length)) + 2;
   const lines = rows.map(([name, arg, desc]) => {
-    const shown = `${c.cyan("clixad")}${name ? ` ${c.cyan(name)}` : ""}${arg ? ` ${arg}` : ""}`;
+    const shown = `${c.cyan("clixad-pow")}${name ? ` ${c.cyan(name)}` : ""}${arg ? ` ${arg}` : ""}`;
     return `  ${shown}${" ".repeat(width - plain(name, arg).length)}${desc}`;
   });
-  console.log(`${c.bold("clixad")}: free AI coding in your terminal, funded by ads
+  console.log(`${c.bold("clixad-pow")}: free AI coding in your terminal, funded by ads
 
 ${lines.join("\n")}
 

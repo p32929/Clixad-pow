@@ -95,62 +95,9 @@ describe("which install it is", () => {
 });
 
 describe("runUpdate", () => {
-  it("installs the exact newest version with npm and reports what is installed now", async () => {
-    const { npm, calls } = fakeNpm();
-    const outcome = await runUpdate(deps({ npm, platform: "linux" }), signal());
-    expect(outcome).toEqual({ status: "updated", from: "0.0.1-beta.52", to: "0.0.1-beta.53" });
-    expect(calls).toEqual([["root", "-g"], ["install", "-g", "clixad@0.0.1-beta.53", "--no-fund", "--no-audit"]]);
-  });
-
-  it("tells npm the prefix the running install lives in, when its layout names one", async () => {
-    const { npm, calls } = fakeNpm();
-    const bin = join("/usr", "local", "bin", "clixad");
-    await runUpdate(deps({ npm, exists: (p) => p === bin, platform: "linux" }), signal());
-    expect(calls).toEqual([["install", "-g", "clixad@0.0.1-beta.53", "--no-fund", "--no-audit", "--prefix", join("/usr", "local")]]);
-  });
-
-  it("does nothing when it is already the newest, and falls back to the gateway's figure when the registry is silent", async () => {
-    const { npm, calls } = fakeNpm();
-    expect(await runUpdate(deps({ npm, latest: async () => "0.0.1-beta.52" }), signal())).toEqual({
-      status: "current",
-      version: "0.0.1-beta.52",
-    });
-    expect(calls).toEqual([["root", "-g"]]);
-    expect(await runUpdate(deps({ latest: async () => undefined, gatewayLatest: "0.0.1-beta.52" }), signal())).toMatchObject({
-      status: "current",
-    });
-  });
-
-  it("turns npm's refusals into reasons, each with the command to run by hand", async () => {
-    const failing = (stderr: string) => deps({ npm: fakeNpm({ install: { code: 243, stdout: "", stderr } }).npm });
-    const eacces = "npm error code EACCES\nnpm error syscall rename\nnpm error path /usr/local/lib/node_modules/clixad\n";
-    expect(await runUpdate(failing(eacces), signal())).toEqual({
-      status: "failed",
-      reason: "permission",
-      command: "npm install -g clixad@0.0.1-beta.53",
-      dir: ROOT,
-    });
-    expect(await runUpdate(failing("npm ERR! code ENOTFOUND\n"), signal())).toMatchObject({ reason: "network" });
-    expect(await runUpdate(failing("npm error code ETARGET\n"), signal())).toMatchObject({ reason: "not-published" });
-    expect(await runUpdate(failing("npm error code EWEIRD\nnpm error something odd happened\n"), signal())).toMatchObject({
-      reason: "other",
-      detail: "something odd happened",
-    });
-    const missing = Object.assign(new Error("spawn npm ENOENT"), { code: "ENOENT" });
-    expect(
-      await runUpdate(deps({ npm: fakeNpm({ root: { code: null, stdout: "", stderr: "", error: missing } }).npm }), signal()),
-    ).toMatchObject({ status: "failed", reason: "no-npm" });
-  });
-
-  it("says so when npm finished and the running install did not change", async () => {
-    expect(await runUpdate(deps({}, "0.0.1-beta.52"), signal())).toMatchObject({ status: "failed", reason: "other" });
-  });
-
-  it("does not run npm install for an install it cannot update", async () => {
-    const { npm, calls } = fakeNpm();
-    const outcome = await runUpdate(deps({ npm, packageDir: join("/home", "me", "Clixad", "apps", "cli") }), signal());
-    expect(outcome).toMatchObject({ status: "unsupported", install: { kind: "source" } });
-    expect(calls).toEqual([]);
+  it("is the fork: tells the user to re-run the GitHub install", async () => {
+    expect(await runUpdate(deps(), signal())).toEqual({ status: "fork", command: UPDATE_COMMAND });
+    expect(updateLines({ status: "fork", command: UPDATE_COMMAND }).lines.join(" ")).toContain("Clixad-pow/archive");
   });
 });
 
@@ -162,14 +109,14 @@ describe("what it says", () => {
       expect(lines.at(-1)).toBe("  npm install -g clixad@0.0.1-beta.53");
     }
     expect(updateLines({ status: "failed", reason: "permission", command: UPDATE_COMMAND, dir: ROOT }).lines[0]).toContain(ROOT);
-    expect(updateLines({ status: "updated", from: "a", to: "b" }).lines.join(" ")).toContain("clixad --continue");
+    expect(updateLines({ status: "updated", from: "a", to: "b" }).lines.join(" ")).toContain("clixad-pow --continue");
     expect(npmErrorCode("npm ERR! code EPERM")).toBe("EPERM");
     expect(npmErrorDetail("npm error code E1\nnpm error \x1b[31mbad thing\x1b[39m\nnpm error A complete log of this run")).toBe("bad thing");
   });
 
   it("says the newer version once a day, and not for the version running", () => {
     expect(updateNotice("0.0.1-beta.53", "0.0.1-beta.52", undefined, "2026-11-16")).toEqual({
-      text: "clixad 0.0.1-beta.53 is out (you have 0.0.1-beta.52). /update installs it.",
+      text: "clixad-pow 0.0.1-beta.53 is out (you have 0.0.1-beta.52). /update shows the install command.",
       mark: "0.0.1-beta.53@2026-11-16",
     });
     expect(updateNotice("0.0.1-beta.53", "0.0.1-beta.52", "0.0.1-beta.53@2026-11-16", "2026-11-16")).toBeUndefined();

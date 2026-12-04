@@ -314,7 +314,7 @@ export function compactBanner(opts: BannerOpts): string {
  * *either* stream was a terminal, on the reasoning that a TTY stdin means
  * somebody is watching even if npm handed us a piped stdout. It does not
  * follow, and the cost of being wrong is forty newlines and a clear-screen
- * sequence written into a file — `clixad > log.txt` from an interactive shell
+ * sequence written into a file — `clixad-pow > log.txt` from an interactive shell
  * hit exactly that. This is `title.ts`'s rule for `title.ts`'s reason: an
  * escape in a redirected stream is corruption in a log. Nothing is lost when
  * the check refuses, either, because a piped stdout is one ink renders

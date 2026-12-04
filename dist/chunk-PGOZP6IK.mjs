@@ -692,7 +692,7 @@ function withClientHeader(init) {
 }
 var AuthError = class extends Error {
   constructor() {
-    super("Not logged in. Run `clixad login` first.");
+    super("Not logged in. Run `clixad-pow login` first.");
     this.name = "AuthError";
   }
 };
@@ -746,7 +746,7 @@ var GatewayClient = class {
    * Set by the REPL, unset everywhere else. A transport that silently changes
    * itself is a thing the user should be able to see — it explains the pause,
    * and it is the difference between "the tool is being slow" and "something in
-   * front of the gateway rejected that request". Left unset for `clixad -p` and
+   * front of the gateway rejected that request". Left unset for `clixad-pow -p` and
    * the one-shot commands, whose stdout exists to be piped.
    */
   onNotice;
@@ -970,7 +970,7 @@ var GatewayClient = class {
    *
    * **This one throws**, unlike `claimStreak` and `sendFeedback`. Those two
    * decorate something that already works and a failure costs a line of chrome;
-   * this *is* the command — `clixad refer` with nothing to print is a command
+   * this *is* the command — `clixad-pow refer` with nothing to print is a command
    * that did not run, and saying so beats printing an empty summary.
    */
   async referral(signal) {
@@ -1079,7 +1079,7 @@ var GatewayClient = class {
   }
   retired = {};
   /**
-   * The newest `clixad` published to npm, as the gateway last read it, or
+   * The newest `clixad-pow` published to npm, as the gateway last read it, or
    * undefined when it did not say. Undefined means unknown, never up to date.
    */
   get latestCli() {
@@ -1130,7 +1130,7 @@ var GatewayClient = class {
   /**
    * `premium: true` asks for premium access too, which costs the gateway a read
    * of this account's whole ledger. Asked for where it is shown (`/model`,
-   * `clixad models`), never by the polls `/earn` and a purchase run.
+   * `clixad-pow models`), never by the polls `/earn` and a purchase run.
    */
   async wallet(signal, opts = {}) {
     const url = `${this.config.gatewayUrl}/v1/wallet${opts.premium ? "?premium=1" : ""}`;
@@ -1324,7 +1324,7 @@ var GatewayClient = class {
   // browser handoff (`handoffCode` above) to the ad wall, and the reward
   // arrives as a signed postback from the network to the gateway. Nothing comes
   // back to the CLI; a rising balance is the only signal, which is why both
-  // `clixad earn` and the REPL's `/earn` poll `wallet()`.
+  // `clixad-pow earn` and the REPL's `/earn` poll `wallet()`.
   /** One POST to the chat route, in whichever transport is currently in use. */
   sendChat(payload, encoded, signal) {
     const json = JSON.stringify(payload);
@@ -1842,7 +1842,7 @@ function loadConfig() {
     if (stored.token !== void 0) {
       notices.push(
         `Signed out: the saved account belongs to ${boundTo}, and this run talks to ${config.gatewayUrl}.
-  Sign in again with \`/login\` (or \`clixad login\`).`
+  Sign in again with \`/login\` (or \`clixad-pow login\`).`
       );
     }
     for (const key of IDENTITY_KEYS) delete config[key];
@@ -2164,7 +2164,7 @@ function freeHelpLine(free, searchCredits) {
 function freeAlternativeLine(freeModels, { rerun = true } = {}) {
   const first = freeModels.find((m) => m.turnsLeft > 0);
   if (!first) return void 0;
-  return `${first.id} is still free today (${turns(first.turnsLeft)}). Switch with \`clixad model ${first.id}\`${rerun ? " and run it again" : ""}.`;
+  return `${first.id} is still free today (${turns(first.turnsLeft)}). Switch with \`clixad-pow model ${first.id}\`${rerun ? " and run it again" : ""}.`;
 }
 
 // src/shells.ts
@@ -7081,7 +7081,7 @@ function buildKimiConfig({ gatewayUrl, token, modelId }) {
   const context = contextTokensFor(modelId);
   return [
     "# Clixad Code \u2014 auto-generated. Points Kimi CLI at the Clixad gateway",
-    "# (OpenAI-compatible). Regenerated on every `clixad code` run.",
+    "# (OpenAI-compatible). Regenerated on every `clixad-pow code` run.",
     `default_model = ${toml(modelId)}`,
     "default_yolo = false",
     "telemetry = false",
@@ -7090,7 +7090,7 @@ function buildKimiConfig({ gatewayUrl, token, modelId }) {
     'type = "openai_legacy"',
     `base_url = ${toml(baseUrl)}`,
     `api_key = ${toml(token)}`,
-    // `clixad code` is the Clixad CLI too, and the requests say so.
+    // `clixad-pow code` is the Clixad CLI too, and the requests say so.
     `custom_headers = { ${toml(CLIENT_HEADER)} = "cli/kimi" }`,
     "",
     `[models.${toml(modelId)}]`,
@@ -7106,7 +7106,7 @@ function kimiConfigPath() {
 var INSTALL_HELP = `Kimi CLI is not installed (or not on PATH).
 
 Clixad Code runs the open-source Kimi CLI (MoonshotAI, Apache-2.0) against your
-Clixad gateway. Install it once, then re-run \`clixad code\`:
+Clixad gateway. Install it once, then re-run \`clixad-pow code\`:
 
   uv tool install kimi-cli        # recommended (https://docs.astral.sh/uv/)
   # or:
@@ -7115,7 +7115,7 @@ Clixad gateway. Install it once, then re-run \`clixad code\`:
 If it's installed under a different name/path, set CLIXAD_KIMI_BIN.`;
 function runKimiCode(config, task, opts = {}) {
   if (!config.token) {
-    console.log("Not logged in. Run `clixad login` first.");
+    console.log("Not logged in. Run `clixad-pow login` first.");
     return Promise.resolve(1);
   }
   const path = kimiConfigPath();

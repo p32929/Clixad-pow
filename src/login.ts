@@ -1,14 +1,14 @@
 /**
  * The login flow, written once for both surfaces that run it.
  *
- * `clixad login` renders it with console.log and the REPL's `/login` renders it
+ * `clixad-pow login` renders it with console.log and the REPL's `/login` renders it
  * as Ink notices, but the flow itself — the dev-shortcut/device-flow choice, the
  * poll loop, the signup-closed case, and what gets written into config.json — is
  * one thing and belongs in one place.
  *
  * It was duplicated for exactly as long as the REPL had no `/login` at all,
  * which is also the reason it had none: a 401 inside the REPL printed "Run
- * `clixad login` first", and typing that at the prompt is not a command — it is
+ * `clixad-pow login` first", and typing that at the prompt is not a command — it is
  * a *prompt*, so it went to the model, hit the same 401, and printed the same
  * line again. The instruction the CLI gave was unrunnable where it was given.
  *
@@ -44,7 +44,7 @@ export const PRIVACY_URL = "https://clixad.io/privacy.html";
  * footer link on the website does not reach somebody signing in through a
  * device flow in a terminal, and this is the only moment the contract is
  * actually concluded. It is a constant rather than a printed line because this
- * file returns data and never prints — `clixad login` renders it with ANSI and
+ * file returns data and never prints — `clixad-pow login` renders it with ANSI and
  * the REPL renders it as an Ink notice, and a pre-formatted string would be one
  * of the two wearing the other's clothes.
  *
@@ -251,7 +251,7 @@ const UNAVAILABLE_GIVE_UP_MS = 180_000;
 /**
  * A poll error as a sentence where the code alone would mean nothing to the
  * person reading it. Both surfaces print it after "login failed:", and neither
- * names a command here, because `clixad login` is a prompt at the REPL.
+ * names a command here, because `clixad-pow login` is a prompt at the REPL.
  */
 function describePollError(error: string): string {
   if (error === "unknown_session") {

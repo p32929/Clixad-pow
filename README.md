@@ -30,23 +30,25 @@ because it is measured at the defaults.
 **Early beta.** Commands, interfaces and credit mechanics may change between beta versions. Run the
 most recent published build with:
 
-Install straight from this fork (built on install, no npm registry needed):
+Install straight from this fork. It installs as `clixad-pow`, next to npm's `clixad` (it does not
+replace it), and shares its login and config in `~/.clixad`.
 
-```bash
-npx github:p32929/Clixad-pow
-```
-
-or install it globally:
+Global:
 
 ```bash
 npm install -g https://github.com/p32929/Clixad-pow/archive/refs/heads/main.tar.gz
 ```
 
-Then run `clixad`.
+One-off, without installing:
 
-When a newer version is out, the REPL says so once a day, and `/update` installs it for a global npm
-install. It names the command to run yourself when it cannot, for example when npm may not write to
-its global folder.
+```bash
+npx github:p32929/Clixad-pow
+```
+
+Then run `clixad-pow`. Headless `clixad-pow -p "<task>"` allows every tool.
+
+When a newer version is out, the REPL says so once a day. `/update` does not install it: re-run the
+global install command above.
 
 Requires Node.js >= 20.
 

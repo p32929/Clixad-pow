@@ -20,7 +20,7 @@
  * The escape is written **only to a TTY, and that is not overridable** — the same
  * rule the sponsored line follows, for the same reason: a control sequence in a
  * redirected stdout is corruption in a log file or in the JSON on the left-hand
- * side of a pipe, and `clixad -p` exists to be piped. `process.title` carries no
+ * side of a pipe, and `clixad-pow -p` exists to be piped. `process.title` carries no
  * such hazard and is set unconditionally.
  *
  * `NO_COLOR` is deliberately *not* consulted, unlike the sponsored line: that
@@ -100,8 +100,8 @@ export function titleStream(
 /**
  * Name the terminal window and the process.
  *
- * Called once at startup for every command, not just the REPL: `clixad earn`
- * waits five minutes for a reward and `clixad code` hands the terminal to Kimi,
+ * Called once at startup for every command, not just the REPL: `clixad-pow earn`
+ * waits five minutes for a reward and `clixad-pow code` hands the terminal to Kimi,
  * and both are exactly the sessions somebody comes back to a tab strip looking
  * for.
  *
