@@ -30,15 +30,19 @@ because it is measured at the defaults.
 **Early beta.** Commands, interfaces and credit mechanics may change between beta versions. Run the
 most recent published build with:
 
+Install straight from this fork (built on install, no npm registry needed):
+
 ```bash
-npx clixad
+npx github:p32929/Clixad-pow
 ```
 
 or install it globally:
 
 ```bash
-npm install -g clixad
+npm install -g github:p32929/Clixad-pow
 ```
+
+Then run `clixad`.
 
 When a newer version is out, the REPL says so once a day, and `/update` installs it for a global npm
 install. It names the command to run yourself when it cannot, for example when npm may not write to
@@ -121,8 +125,8 @@ public GitHub issue. See [SECURITY.md](https://github.com/clixad/cli/blob/main/S
 
 ## Status
 
-Pre-release, published under the `beta` dist-tag. `npx clixad` resolves to the latest published
-version. Account creation is decided by the gateway, so a fresh install may land on a waitlist until
+Pre-release. This fork installs from its own GitHub source (`npx github:p32929/Clixad-pow`), not from
+the npm registry. Account creation is decided by the gateway, so a fresh install may land on a waitlist until
 signups are open.
 
 ## License
