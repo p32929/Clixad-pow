@@ -5,6 +5,7 @@ import {
   createPermit,
   createState,
   decide,
+  allowAll,
   denyAll,
   modeInstruction,
   nextMode,
@@ -203,5 +204,12 @@ describe("auto mode", () => {
     const text = modeInstruction("auto");
     expect(text).toContain("# Permission mode: auto");
     expect(text).toContain("A block means the action did not happen");
+  });
+});
+
+describe("allowAll (headless -p runs)", () => {
+  it("allows writes and commands without asking", async () => {
+    expect(await allowAll(write)).toEqual({ allowed: true });
+    expect(await allowAll(run)).toEqual({ allowed: true });
   });
 });

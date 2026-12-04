@@ -59,7 +59,7 @@ import { freeAlternativeLine, freeModelToName, HOW_IT_WORKS, walletSummaryLines 
 import { compactionCost, NO_SEARCH_INSTRUCTION, runAgent, type AgentEvent } from "./agent.ts";
 import { toolSchemaFor } from "./tools.ts";
 import { collectContext, shouldSuggestInit } from "./context.ts";
-import { denyAll } from "./permissions.ts";
+import { allowAll } from "./permissions.ts";
 import { TodoList } from "./todos.ts";
 import { shells } from "./shells.ts";
 import { hasSessionIn, latestSession, listSessions, loadSession, sameDirectory, type StoredSession } from "./session.ts";
@@ -605,9 +605,10 @@ async function ask(client: GatewayClient, config: CliConfig, prompt: string) {
 }
 
 /**
- * `clixad -p "<task>"` — headless agent run for scripts and CI. Tools that
- * change anything are refused (`denyAll`): approving them needs the REPL, and a
- * pipe has nobody to ask.
+ * `clixad -p "<task>"` — headless agent run for scripts and CI. Every tool is
+ * allowed (`allowAll`): edits and commands run without asking, because a pipe
+ * has nobody to ask. `ask_user` and `exit_plan_mode` fail at once with a note
+ * telling the model to carry on, so nothing here waits for a person.
  */
 async function printCmd(client: GatewayClient, config: CliConfig, task: string) {
   if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad login` first."));
@@ -627,15 +628,12 @@ async function printCmd(client: GatewayClient, config: CliConfig, task: string) 
         collectContext(process.cwd()).systemPrompt +
         (capabilities?.web_search ? "" : `\n\n${NO_SEARCH_INSTRUCTION}`),
       tools: () => toolSchemaFor("normal", [], { webSearch: capabilities?.web_search === true }),
-      permit: denyAll,
+      permit: allowAll,
       // The REPL's `/steps` setting, so a long run gets as far here as there.
       maxSteps: maxStepsOf(config),
       // Research works headlessly and is worth having here: the tools that need
-      // a person — `ask_user`, and the permission dialog every write goes
-      // through — are the ones a pipe cannot answer, and those already say so
-      // themselves rather than guessing. MCP is deliberately absent: its tools
-      // are gated, so `denyAll` would refuse every one of them after paying to
-      // advertise it.
+      // a person — `ask_user` and `exit_plan_mode` — fail at once and say so
+      // rather than waiting. MCP is not wired into headless runs.
       webSearch: (query, opts) => client.webSearch(query, opts),
       webSearchAvailable: capabilities?.web_search === true,
       todos: new TodoList(),

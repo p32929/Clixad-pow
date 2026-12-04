@@ -356,3 +356,6 @@ export const denyAll: Permit = async (req) => ({
   reason: `${req.summary} needs approval, but this run is non-interactive (use the REPL to approve it)`,
   notice: `${req.summary} needs approval — this run is non-interactive`,
 });
+
+/** Headless `-p` runs: every write and command goes through, nobody is asked. */
+export const allowAll: Permit = async () => ({ allowed: true });
