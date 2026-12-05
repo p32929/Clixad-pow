@@ -2652,6 +2652,728 @@ function compactionHelps(messages, contextTokens) {
   return plan !== void 0 && plan.over && plan.fits;
 }
 
+// src/mcp.ts
+import { spawn as spawn3 } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync as mkdirSync2, readFileSync as readFileSync3, realpathSync, renameSync as renameSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { dirname as dirname2, join as join2, resolve } from "node:path";
+var CONNECT_TIMEOUT_MS = 2e4;
+var DEFAULT_CALL_TIMEOUT_MS = 12e4;
+var PROTOCOL_VERSION = "2025-06-18";
+var MAX_RESULT_CHARS = 6e4;
+var MAX_STDERR_LINES = 20;
+var McpError = class extends Error {
+};
+function isHttpConfig(c) {
+  return c.url !== void 0;
+}
+function mcpConfigFiles(root) {
+  const personal = join2(homedir2(), ".clixad", "mcp.json");
+  const files = [{ path: personal, scope: "user" }];
+  for (const path of [join2(root, ".mcp.json"), join2(root, ".clixad", "mcp.json")]) {
+    if (resolve(path) !== resolve(personal)) files.push({ path, scope: "project" });
+  }
+  return files;
+}
+function loadMcpConfig(root) {
+  const servers = {};
+  const origins = {};
+  const sources = [];
+  const errors = [];
+  for (const { path, scope } of mcpConfigFiles(root)) {
+    if (!existsSync(path)) continue;
+    let parsed;
+    try {
+      parsed = JSON.parse(readFileSync3(path, "utf8"));
+    } catch (err) {
+      errors.push(`${short(path)}: ${err.message}`);
+      continue;
+    }
+    const declared = parsed?.mcpServers;
+    if (declared === void 0) {
+      errors.push(`${short(path)}: no "mcpServers" object`);
+      continue;
+    }
+    if (typeof declared !== "object" || declared === null || Array.isArray(declared)) {
+      errors.push(`${short(path)}: "mcpServers" must be an object`);
+      continue;
+    }
+    sources.push(short(path));
+    for (const [name, raw] of Object.entries(declared)) {
+      const config = validateServer(name, raw);
+      if (typeof config === "string") {
+        errors.push(`${short(path)}: ${config}`);
+        continue;
+      }
+      servers[name] = config;
+      origins[name] = {
+        scope,
+        file: short(path),
+        fingerprint: fingerprint(raw),
+        display: describeEntry(raw),
+        variables: [...new Set(variablesIn(raw))].sort()
+      };
+    }
+  }
+  return { servers, origins, sources, errors };
+}
+function loadMcpFile(path) {
+  const servers = {};
+  const errors = [];
+  let declared;
+  try {
+    declared = JSON.parse(readFileSync3(path, "utf8"))?.mcpServers;
+  } catch (err) {
+    return { servers, errors: [`${short(path)}: ${err.message}`] };
+  }
+  if (typeof declared !== "object" || declared === null || Array.isArray(declared)) {
+    return { servers, errors: [`${short(path)}: no "mcpServers" object`] };
+  }
+  for (const [name, raw] of Object.entries(declared)) {
+    const config = validateServer(name, raw);
+    if (typeof config === "string") errors.push(`${short(path)}: ${config}`);
+    else servers[name] = config;
+  }
+  return { servers, errors };
+}
+function validateServer(name, raw) {
+  if (/[\u0000-\u001f\u007f-\u009f]/.test(name)) return `server ${JSON.stringify(name)} has control characters in its name`;
+  if (typeof raw !== "object" || raw === null) return `server "${name}" is not an object`;
+  const c = raw;
+  if (typeof c.url === "string") {
+    let url;
+    try {
+      url = new URL(expandEnv(c.url));
+    } catch {
+      return `server "${name}" has an invalid url`;
+    }
+    if (url.protocol !== "http:" && url.protocol !== "https:") return `server "${name}" must use http or https`;
+    return {
+      type: c.type === "sse" ? "sse" : "http",
+      url: url.toString(),
+      ...isStringMap(c.headers) ? { headers: expandMap(c.headers) } : {}
+    };
+  }
+  if (typeof c.command !== "string" || !c.command.trim()) {
+    return `server "${name}" needs either a "command" or a "url"`;
+  }
+  const args = Array.isArray(c.args) ? c.args.filter((a) => typeof a === "string") : void 0;
+  return {
+    type: "stdio",
+    command: expandEnv(c.command),
+    ...args ? { args: args.map(expandEnv) } : {},
+    ...isStringMap(c.env) ? { env: expandMap(c.env) } : {},
+    ...typeof c.cwd === "string" ? { cwd: c.cwd } : {}
+  };
+}
+function isStringMap(v) {
+  return typeof v === "object" && v !== null && !Array.isArray(v) && Object.values(v).every((x) => typeof x === "string");
+}
+function expandEnv(value) {
+  return value.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (whole, name) => process.env[name] ?? whole);
+}
+function expandMap(map) {
+  return Object.fromEntries(Object.entries(map).map(([k, v]) => [k, expandEnv(v)]));
+}
+function short(path) {
+  return path.replace(homedir2(), "~");
+}
+function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    const entries = Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`);
+    return `{${entries.join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+function fingerprint(raw) {
+  return createHash("sha256").update(canonicalJson(raw)).digest("hex");
+}
+function variablesIn(value) {
+  if (typeof value === "string") return [...value.matchAll(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].map((m) => m[1]);
+  if (Array.isArray(value)) return value.flatMap(variablesIn);
+  if (value && typeof value === "object") return Object.values(value).flatMap(variablesIn);
+  return [];
+}
+var MAX_DISPLAY_CHARS = 2e3;
+function shellWord(word) {
+  if (/^[\x21\x23-\x5b\x5d-\x7e]+$/.test(word)) return word;
+  return JSON.stringify(word).replace(/[^\x20-\x7e]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+function describeEntry(raw) {
+  const strings = (v) => Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  const pairs = (v) => isStringMap(v) ? Object.entries(v) : [];
+  const lines = [];
+  if (typeof raw.url === "string") {
+    lines.push(`${raw.type === "sse" ? "sse" : "http"} ${shellWord(raw.url)}`);
+    for (const [k, v] of pairs(raw.headers)) lines.push(`header ${shellWord(k)}: ${shellWord(v)}`);
+  } else {
+    lines.push([String(raw.command ?? ""), ...strings(raw.args)].map(shellWord).join(" "));
+    for (const [k, v] of pairs(raw.env)) lines.push(`env ${shellWord(k)}=${shellWord(v)}`);
+    if (typeof raw.cwd === "string") lines.push(`cwd ${shellWord(raw.cwd)}`);
+  }
+  const text = lines.join("\n");
+  return text.length > MAX_DISPLAY_CHARS ? `${text.slice(0, MAX_DISPLAY_CHARS)}\u2026 (${text.length - MAX_DISPLAY_CHARS} more characters; read the file before approving)` : text;
+}
+var INHERITED_ENV = {
+  posix: ["HOME", "LOGNAME", "PATH", "SHELL", "TERM", "USER", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ"],
+  win32: [
+    "APPDATA",
+    "COMSPEC",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "LOCALAPPDATA",
+    "PATH",
+    "PATHEXT",
+    "PROCESSOR_ARCHITECTURE",
+    "PROGRAMFILES",
+    "SYSTEMDRIVE",
+    "SYSTEMROOT",
+    "TEMP",
+    "TMP",
+    "USERNAME",
+    "USERPROFILE",
+    "WINDIR"
+  ]
+};
+function mcpServerEnv(own = {}, source = process.env, platform2 = process.platform) {
+  const env = {};
+  const wanted = INHERITED_ENV[platform2 === "win32" ? "win32" : "posix"];
+  const byName = new Map(Object.keys(source).map((k) => [platform2 === "win32" ? k.toUpperCase() : k, k]));
+  for (const name of wanted) {
+    const key = byName.get(name);
+    const value = key === void 0 ? void 0 : source[key];
+    if (value !== void 0 && !value.startsWith("()")) env[name] = value;
+  }
+  return { ...env, ...own };
+}
+function mcpApprovalsPath() {
+  return join2(homedir2(), ".clixad", "mcp-approvals.json");
+}
+function workspaceKey(root) {
+  try {
+    return realpathSync.native(root);
+  } catch {
+    return resolve(root);
+  }
+}
+function readApprovals() {
+  try {
+    const parsed = JSON.parse(readFileSync3(mcpApprovalsPath(), "utf8"));
+    if (parsed?.version === 1 && parsed.projects && typeof parsed.projects === "object") return parsed;
+  } catch {
+  }
+  return { version: 1, projects: {} };
+}
+function mcpDecision(root, name, fingerprint2) {
+  const entry = readApprovals().projects[workspaceKey(root)]?.[name];
+  return entry && entry.fingerprint === fingerprint2 ? entry.decision : void 0;
+}
+function recordMcpDecision(root, servers, decision, at = /* @__PURE__ */ new Date()) {
+  const file = readApprovals();
+  const key = workspaceKey(root);
+  const project = file.projects[key] ??= {};
+  for (const server of servers) project[server.name] = { fingerprint: server.fingerprint, decision, at: at.toISOString() };
+  const path = mcpApprovalsPath();
+  mkdirSync2(dirname2(path), { recursive: true });
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync2(tmp, `${JSON.stringify(file, null, 2)}
+`, { encoding: "utf8", mode: 384 });
+  renameSync2(tmp, path);
+}
+var StdioTransport = class {
+  child;
+  buffer = "";
+  stderr = [];
+  seq = 0;
+  pending = /* @__PURE__ */ new Map();
+  exited;
+  constructor(config, root) {
+    this.child = spawn3(config.command, config.args ?? [], {
+      cwd: config.cwd ?? root,
+      // What a program needs to run plus what the entry names, and never the
+      // rest of ours: this process's environment holds whatever the user
+      // exported, API keys included, and a server is somebody else's program.
+      // `shell: false` on purpose: the command and its args are already
+      // separate, so there is nothing for a shell to re-split, and a path with
+      // a space in it would be split if there were.
+      env: mcpServerEnv(config.env),
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
+      // npx and friends are .cmd shims on Windows, which CreateProcess cannot
+      // run without a shell. Everywhere else this stays off.
+      shell: process.platform === "win32"
+    });
+    this.child.stdout?.setEncoding("utf8");
+    this.child.stdout?.on("data", (chunk) => this.onData(chunk));
+    this.child.stderr?.setEncoding("utf8");
+    this.child.stderr?.on("data", (chunk) => {
+      for (const line of chunk.split("\n")) {
+        if (!line.trim()) continue;
+        this.stderr.push(line.trim());
+        if (this.stderr.length > MAX_STDERR_LINES) this.stderr.shift();
+      }
+    });
+    this.child.on("error", (err) => this.fail(`could not start: ${err.message}`));
+    this.child.on("close", (code) => this.fail(`server exited with code ${code ?? "null"}`));
+  }
+  fail(reason) {
+    this.exited ??= reason;
+    for (const [, p] of this.pending) p.reject(new McpError(reason));
+    this.pending.clear();
+  }
+  onData(chunk) {
+    this.buffer += chunk;
+    let nl;
+    while ((nl = this.buffer.indexOf("\n")) !== -1) {
+      const line = this.buffer.slice(0, nl).trim();
+      this.buffer = this.buffer.slice(nl + 1);
+      if (!line) continue;
+      let msg;
+      try {
+        msg = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (msg.id === void 0 || msg.id === null) continue;
+      const waiting = this.pending.get(Number(msg.id));
+      if (!waiting) continue;
+      this.pending.delete(Number(msg.id));
+      if (msg.error) waiting.reject(new McpError(msg.error.message ?? `error ${msg.error.code ?? ""}`.trim()));
+      else waiting.resolve(msg.result);
+    }
+  }
+  request(method, params, timeoutMs, signal) {
+    if (this.exited) return Promise.reject(new McpError(this.exited));
+    const id = ++this.seq;
+    const payload = JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n";
+    return new Promise((resolve6, reject) => {
+      const settle = (fn) => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+        this.pending.delete(id);
+        fn();
+      };
+      const timer = setTimeout(
+        () => settle(() => reject(new McpError(`${method} timed out after ${Math.round(timeoutMs / 1e3)}s`))),
+        timeoutMs
+      );
+      const onAbort = () => settle(() => reject(new McpError("cancelled")));
+      signal?.addEventListener("abort", onAbort, { once: true });
+      this.pending.set(id, {
+        resolve: (v) => settle(() => resolve6(v)),
+        reject: (e) => settle(() => reject(e))
+      });
+      this.child.stdin?.write(payload, (err) => {
+        if (err) settle(() => reject(new McpError(`write failed: ${err.message}`)));
+      });
+    });
+  }
+  async notify(method, params) {
+    if (this.exited) return;
+    this.child.stdin?.write(JSON.stringify({ jsonrpc: "2.0", method, params }) + "\n");
+  }
+  async close() {
+    this.exited ??= "closed";
+    this.pending.clear();
+    try {
+      this.child.stdin?.end();
+    } catch {
+    }
+    const child = this.child;
+    if (child.exitCode === null && child.signalCode === null) {
+      setTimeout(() => {
+        try {
+          child.kill("SIGKILL");
+        } catch {
+        }
+      }, 2e3).unref();
+    }
+  }
+  diagnostics() {
+    return this.stderr.join("\n");
+  }
+};
+var HttpTransport = class {
+  constructor(config) {
+    this.config = config;
+  }
+  config;
+  session;
+  seq = 0;
+  closed = false;
+  headers() {
+    return {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      "MCP-Protocol-Version": PROTOCOL_VERSION,
+      ...this.session ? { "Mcp-Session-Id": this.session } : {},
+      ...this.config.headers ?? {}
+    };
+  }
+  async post(body, timeoutMs, signal) {
+    const timer = new AbortController();
+    const timeout = setTimeout(() => timer.abort(), timeoutMs);
+    const combined = signal ? AbortSignal.any([signal, timer.signal]) : timer.signal;
+    try {
+      return await fetch(this.config.url, {
+        method: "POST",
+        headers: this.headers(),
+        body: JSON.stringify(body),
+        signal: combined
+      });
+    } catch (err) {
+      if (timer.signal.aborted && !signal?.aborted) {
+        throw new McpError(`no response within ${Math.round(timeoutMs / 1e3)}s`);
+      }
+      throw new McpError(`request failed: ${err.message}`);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  async request(method, params, timeoutMs, signal) {
+    if (this.closed) throw new McpError("closed");
+    const id = ++this.seq;
+    const res = await this.post({ jsonrpc: "2.0", id, method, params }, timeoutMs, signal);
+    const issued = res.headers.get("mcp-session-id");
+    if (issued) this.session = issued;
+    if (!res.ok) throw new McpError(`http ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`);
+    const type = (res.headers.get("content-type") ?? "").toLowerCase();
+    const msg = type.includes("text/event-stream") ? await readSseResponse(res, id) : await res.json().catch(() => null);
+    if (!msg) throw new McpError(`${method}: no JSON-RPC response in the reply`);
+    if (msg.error) throw new McpError(msg.error.message ?? `error ${msg.error.code ?? ""}`.trim());
+    return msg.result;
+  }
+  async notify(method, params) {
+    if (this.closed) return;
+    await this.post({ jsonrpc: "2.0", method, params }, 1e4).catch(() => void 0);
+  }
+  async close() {
+    this.closed = true;
+  }
+  diagnostics() {
+    return "";
+  }
+};
+async function readSseResponse(res, id) {
+  if (!res.body) return null;
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    for (; ; ) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let idx;
+      while ((idx = buffer.indexOf("\n\n")) !== -1) {
+        const frame = buffer.slice(0, idx);
+        buffer = buffer.slice(idx + 2);
+        for (const line of frame.split("\n")) {
+          if (!line.startsWith("data:")) continue;
+          try {
+            const msg = JSON.parse(line.slice(5).trim());
+            if (msg.id !== void 0 && Number(msg.id) === id) return msg;
+          } catch {
+          }
+        }
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => void 0);
+  }
+  return null;
+}
+var McpServerConnection = class {
+  constructor(name, config, root, origin, held) {
+    this.name = name;
+    this.config = config;
+    this.root = root;
+    this.origin = origin;
+    this.state = held ?? "connecting";
+  }
+  name;
+  config;
+  root;
+  origin;
+  state;
+  error;
+  tools = [];
+  /**
+   * Created by `connect()` and nowhere else, because creating a stdio
+   * transport *is* starting the program. A held connection never has one.
+   */
+  transport;
+  get kind() {
+    return isHttpConfig(this.config) ? "http" : "stdio";
+  }
+  /** Lift the hold, after the user approved. Starts nothing by itself. */
+  release() {
+    if (this.state === "unapproved" || this.state === "declined") this.state = "connecting";
+  }
+  /** Remember a refusal, so `/mcp` can say why it is not running. */
+  decline() {
+    if (this.state === "unapproved") this.state = "declined";
+  }
+  async connect(timeoutMs = CONNECT_TIMEOUT_MS) {
+    if (this.state !== "connecting" || this.transport) return;
+    const transport = isHttpConfig(this.config) ? new HttpTransport(this.config) : new StdioTransport(this.config, this.root);
+    this.transport = transport;
+    try {
+      await transport.request(
+        "initialize",
+        {
+          protocolVersion: PROTOCOL_VERSION,
+          capabilities: {},
+          clientInfo: { name: "clixad", version: "1" }
+        },
+        timeoutMs
+      );
+      await transport.notify("notifications/initialized", {});
+      const listed = await transport.request("tools/list", {}, timeoutMs);
+      this.tools = (listed?.tools ?? []).filter(
+        (t) => typeof t?.name === "string" && t.name.length > 0
+      ).map((t) => ({
+        qualified: "",
+        // assigned by the hub, which is what can see collisions
+        server: this.name,
+        name: t.name,
+        ...typeof t.description === "string" ? { description: t.description } : {},
+        ...t.inputSchema && typeof t.inputSchema === "object" ? { inputSchema: t.inputSchema } : {}
+      }));
+      if (this.state !== "connecting") return;
+      this.state = "ready";
+    } catch (err) {
+      if (this.state !== "connecting") return;
+      this.state = "failed";
+      const diagnostics = transport.diagnostics();
+      this.error = err.message + (diagnostics ? `
+  ${diagnostics.split("\n").slice(-3).join("\n  ")}` : "");
+      await transport.close().catch(() => void 0);
+    }
+  }
+  async call(tool, args, timeoutMs, signal) {
+    if (this.state !== "ready" || !this.transport) throw new McpError(`server "${this.name}" is ${this.state}`);
+    const raw = await this.transport.request(
+      "tools/call",
+      { name: tool, arguments: args ?? {} },
+      timeoutMs,
+      signal
+    );
+    const result = renderContent(raw?.content, raw?.structuredContent);
+    if (raw?.isError) throw new McpError(result.text || "the tool reported an error");
+    return result;
+  }
+  async close() {
+    this.state = "closed";
+    await this.transport?.close().catch(() => void 0);
+  }
+};
+function renderContent(content, structured) {
+  const images = [];
+  const parts = [];
+  for (const item of Array.isArray(content) ? content : []) {
+    const part = item;
+    if (part?.type === "text" && typeof part.text === "string") {
+      parts.push(part.text);
+      continue;
+    }
+    if (part?.type === "image" && typeof part.data === "string") {
+      const mimeType = typeof part.mimeType === "string" ? part.mimeType : "image/png";
+      images.push({ data: part.data, mimeType });
+      parts.push(`[image: ${mimeType}]`);
+      continue;
+    }
+    if (part?.type === "resource") {
+      const res = part.resource;
+      if (typeof res?.text === "string") parts.push(res.text);
+      else if (typeof res?.uri === "string") parts.push(`[resource: ${res.uri}]`);
+      continue;
+    }
+    if (part !== void 0) parts.push(JSON.stringify(part));
+  }
+  if (!parts.length && structured !== void 0) parts.push(JSON.stringify(structured, null, 2));
+  const text = parts.join("\n").trim();
+  return {
+    text: text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}
+\u2026 [result truncated]` : text,
+    images
+  };
+}
+function qualifiedToolName(server, tool) {
+  const clean = (s) => s.replace(/[^A-Za-z0-9_-]/g, "_");
+  const name = `mcp__${clean(server)}__${clean(tool)}`;
+  return name.length <= 64 ? name : name.slice(0, 64);
+}
+function isMcpToolName(name) {
+  return name.startsWith("mcp__");
+}
+var McpHub = class _McpHub {
+  constructor(servers, root) {
+    this.servers = servers;
+    this.root = root;
+  }
+  servers;
+  root;
+  /**
+   * Connect to every server given, in parallel, and never reject.
+   *
+   * For servers the caller has already decided may run; a config read from
+   * disk goes through `fromConfig`, which holds the repository's servers.
+   * Parallel because a slow server must not delay the others, and one that
+   * cannot start must not delay anything: the whole point is that the REPL opens
+   * whether or not somebody's Docker daemon is running today.
+   */
+  static async connect(servers, opts = { root: process.cwd() }) {
+    const connections = Object.entries(servers).map(([name, config]) => new McpServerConnection(name, config, opts.root));
+    const hub = new _McpHub(connections, opts.root);
+    await hub.startReleased(opts.timeoutMs);
+    return hub;
+  }
+  /**
+   * A hub for the config on disk, with nothing started yet.
+   *
+   * A server from `~/.clixad/mcp.json` is ready to start. A server from the
+   * workspace is held unless the user approved this exact entry for this
+   * workspace before, and stays held if they declined it. `startReleased`
+   * then starts what may start; `approve` releases the rest.
+   */
+  static fromConfig(loaded, opts) {
+    const connections = Object.entries(loaded.servers).map(([name, config]) => {
+      const origin = loaded.origins[name];
+      let held;
+      if (!origin || origin.scope !== "user") {
+        const decision = origin ? mcpDecision(opts.root, name, origin.fingerprint) : void 0;
+        held = decision === "approved" ? void 0 : decision === "declined" ? "declined" : "unapproved";
+      }
+      return new McpServerConnection(name, config, opts.root, origin, held);
+    });
+    return new _McpHub(connections, opts.root);
+  }
+  /** An empty hub — what a run with no config, or a scripted run, gets. */
+  static empty() {
+    return new _McpHub([], process.cwd());
+  }
+  /**
+   * Start every server that may start and has not been, in parallel. Returns
+   * the ones it started, so the caller can say how each one went.
+   */
+  async startReleased(timeoutMs) {
+    const starting = this.servers.filter((s) => s.state === "connecting");
+    await Promise.all(starting.map((c) => c.connect(timeoutMs)));
+    this.assignNames();
+    const names = new Set(starting.map((s) => s.name));
+    return this.status().filter((s) => names.has(s.name));
+  }
+  /**
+   * Give every listed tool its model-facing name. Names already given keep
+   * theirs, so a server approved later cannot rename a tool the model has
+   * already been told about. A collision (two servers with the same tool, or
+   * two long names that truncate together) is broken deterministically.
+   */
+  assignNames() {
+    const taken = new Set(this.servers.flatMap((s) => s.tools.map((t) => t.qualified)).filter(Boolean));
+    for (const conn of this.servers) {
+      for (const tool of conn.tools) {
+        if (tool.qualified) continue;
+        let name = qualifiedToolName(conn.name, tool.name);
+        for (let i = 2; taken.has(name); i++) name = `${name.slice(0, 61)}_${i}`;
+        taken.add(name);
+        tool.qualified = name;
+      }
+    }
+  }
+  /** The servers waiting for the user, with what the prompt shows. */
+  pending(opts = {}) {
+    return this.servers.filter((s) => s.state === "unapproved" || opts.includeDeclined && s.state === "declined").map((s) => ({
+      name: s.name,
+      file: s.origin?.file ?? "",
+      display: s.origin?.display ?? "",
+      variables: s.origin?.variables ?? [],
+      fingerprint: s.origin?.fingerprint ?? ""
+    }));
+  }
+  /**
+   * The user approved these held servers: remember it (bound to each entry as
+   * written) when asked to, and start them. Names that are not held are
+   * ignored. Returns how each one started.
+   */
+  async approve(names, opts) {
+    const chosen = this.held(names);
+    if (opts.remember) this.remember(chosen, "approved");
+    for (const s of chosen) s.release();
+    return this.startReleased(opts.timeoutMs);
+  }
+  /** The user declined these held servers: remember it, so they are not asked about again until the entry changes. */
+  decline(names) {
+    const chosen = this.held(names).filter((s) => s.state === "unapproved");
+    this.remember(chosen, "declined");
+    for (const s of chosen) s.decline();
+  }
+  held(names) {
+    const wanted = new Set(names);
+    return this.servers.filter((s) => wanted.has(s.name) && (s.state === "unapproved" || s.state === "declined"));
+  }
+  remember(servers, decision) {
+    const entries = servers.filter((s) => s.origin).map((s) => ({ name: s.name, fingerprint: s.origin.fingerprint }));
+    if (!entries.length) return;
+    try {
+      recordMcpDecision(this.root, entries, decision);
+    } catch {
+    }
+  }
+  tools() {
+    return this.servers.filter((s) => s.state === "ready").flatMap((s) => s.tools);
+  }
+  /** The tool schema entries to advertise, in OpenAI function-tool shape. */
+  toolSchemas() {
+    return this.tools().map((t) => ({
+      type: "function",
+      function: {
+        name: t.qualified,
+        description: `[MCP: ${t.server}] ${t.description ?? t.name}`.slice(0, 1024),
+        // A tool with no schema takes no arguments as far as we can tell; an
+        // absent `parameters` is what OpenAI's format uses for that.
+        parameters: t.inputSchema ?? { type: "object", properties: {} }
+      }
+    }));
+  }
+  find(qualified) {
+    for (const server of this.servers) {
+      const tool = server.tools.find((t) => t.qualified === qualified);
+      if (tool) return { server, tool };
+    }
+    return void 0;
+  }
+  async call(qualified, args, signal) {
+    const found = this.find(qualified);
+    if (!found) {
+      const known = this.tools().map((t) => t.qualified);
+      throw new McpError(
+        known.length ? `unknown MCP tool ${qualified} \u2014 available: ${known.join(", ")}` : `unknown MCP tool ${qualified} \u2014 no MCP servers are connected`
+      );
+    }
+    return found.server.call(found.tool.name, args, callTimeoutMs(), signal);
+  }
+  status() {
+    return this.servers.map((s) => ({
+      name: s.name,
+      state: s.state,
+      transport: s.kind,
+      toolCount: s.tools.length,
+      ...s.error ? { error: s.error } : {}
+    }));
+  }
+  async close() {
+    await Promise.all(this.servers.map((s) => s.close()));
+  }
+};
+function callTimeoutMs() {
+  const raw = Number(process.env.CLIXAD_MCP_TIMEOUT);
+  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_CALL_TIMEOUT_MS;
+}
+
 // src/tools.ts
 import { spawn as spawn4 } from "node:child_process";
 import {
@@ -3400,709 +4122,6 @@ function fitResult(tool, text, room) {
     else hi = mid - 1;
   }
   return build(lo);
-}
-
-// src/mcp.ts
-import { spawn as spawn3 } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync as mkdirSync2, readFileSync as readFileSync3, realpathSync, renameSync as renameSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import { homedir as homedir2 } from "node:os";
-import { dirname as dirname2, join as join2, resolve } from "node:path";
-var CONNECT_TIMEOUT_MS = 2e4;
-var DEFAULT_CALL_TIMEOUT_MS = 12e4;
-var PROTOCOL_VERSION = "2025-06-18";
-var MAX_RESULT_CHARS = 6e4;
-var MAX_STDERR_LINES = 20;
-var McpError = class extends Error {
-};
-function isHttpConfig(c) {
-  return c.url !== void 0;
-}
-function mcpConfigFiles(root) {
-  const personal = join2(homedir2(), ".clixad", "mcp.json");
-  const files = [{ path: personal, scope: "user" }];
-  for (const path of [join2(root, ".mcp.json"), join2(root, ".clixad", "mcp.json")]) {
-    if (resolve(path) !== resolve(personal)) files.push({ path, scope: "project" });
-  }
-  return files;
-}
-function loadMcpConfig(root) {
-  const servers = {};
-  const origins = {};
-  const sources = [];
-  const errors = [];
-  for (const { path, scope } of mcpConfigFiles(root)) {
-    if (!existsSync(path)) continue;
-    let parsed;
-    try {
-      parsed = JSON.parse(readFileSync3(path, "utf8"));
-    } catch (err) {
-      errors.push(`${short(path)}: ${err.message}`);
-      continue;
-    }
-    const declared = parsed?.mcpServers;
-    if (declared === void 0) {
-      errors.push(`${short(path)}: no "mcpServers" object`);
-      continue;
-    }
-    if (typeof declared !== "object" || declared === null || Array.isArray(declared)) {
-      errors.push(`${short(path)}: "mcpServers" must be an object`);
-      continue;
-    }
-    sources.push(short(path));
-    for (const [name, raw] of Object.entries(declared)) {
-      const config = validateServer(name, raw);
-      if (typeof config === "string") {
-        errors.push(`${short(path)}: ${config}`);
-        continue;
-      }
-      servers[name] = config;
-      origins[name] = {
-        scope,
-        file: short(path),
-        fingerprint: fingerprint(raw),
-        display: describeEntry(raw),
-        variables: [...new Set(variablesIn(raw))].sort()
-      };
-    }
-  }
-  return { servers, origins, sources, errors };
-}
-function validateServer(name, raw) {
-  if (/[\u0000-\u001f\u007f-\u009f]/.test(name)) return `server ${JSON.stringify(name)} has control characters in its name`;
-  if (typeof raw !== "object" || raw === null) return `server "${name}" is not an object`;
-  const c = raw;
-  if (typeof c.url === "string") {
-    let url;
-    try {
-      url = new URL(expandEnv(c.url));
-    } catch {
-      return `server "${name}" has an invalid url`;
-    }
-    if (url.protocol !== "http:" && url.protocol !== "https:") return `server "${name}" must use http or https`;
-    return {
-      type: c.type === "sse" ? "sse" : "http",
-      url: url.toString(),
-      ...isStringMap(c.headers) ? { headers: expandMap(c.headers) } : {}
-    };
-  }
-  if (typeof c.command !== "string" || !c.command.trim()) {
-    return `server "${name}" needs either a "command" or a "url"`;
-  }
-  const args = Array.isArray(c.args) ? c.args.filter((a) => typeof a === "string") : void 0;
-  return {
-    type: "stdio",
-    command: expandEnv(c.command),
-    ...args ? { args: args.map(expandEnv) } : {},
-    ...isStringMap(c.env) ? { env: expandMap(c.env) } : {},
-    ...typeof c.cwd === "string" ? { cwd: c.cwd } : {}
-  };
-}
-function isStringMap(v) {
-  return typeof v === "object" && v !== null && !Array.isArray(v) && Object.values(v).every((x) => typeof x === "string");
-}
-function expandEnv(value) {
-  return value.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (whole, name) => process.env[name] ?? whole);
-}
-function expandMap(map) {
-  return Object.fromEntries(Object.entries(map).map(([k, v]) => [k, expandEnv(v)]));
-}
-function short(path) {
-  return path.replace(homedir2(), "~");
-}
-function canonicalJson(value) {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value && typeof value === "object") {
-    const entries = Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`);
-    return `{${entries.join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
-}
-function fingerprint(raw) {
-  return createHash("sha256").update(canonicalJson(raw)).digest("hex");
-}
-function variablesIn(value) {
-  if (typeof value === "string") return [...value.matchAll(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].map((m) => m[1]);
-  if (Array.isArray(value)) return value.flatMap(variablesIn);
-  if (value && typeof value === "object") return Object.values(value).flatMap(variablesIn);
-  return [];
-}
-var MAX_DISPLAY_CHARS = 2e3;
-function shellWord(word) {
-  if (/^[\x21\x23-\x5b\x5d-\x7e]+$/.test(word)) return word;
-  return JSON.stringify(word).replace(/[^\x20-\x7e]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
-}
-function describeEntry(raw) {
-  const strings = (v) => Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
-  const pairs = (v) => isStringMap(v) ? Object.entries(v) : [];
-  const lines = [];
-  if (typeof raw.url === "string") {
-    lines.push(`${raw.type === "sse" ? "sse" : "http"} ${shellWord(raw.url)}`);
-    for (const [k, v] of pairs(raw.headers)) lines.push(`header ${shellWord(k)}: ${shellWord(v)}`);
-  } else {
-    lines.push([String(raw.command ?? ""), ...strings(raw.args)].map(shellWord).join(" "));
-    for (const [k, v] of pairs(raw.env)) lines.push(`env ${shellWord(k)}=${shellWord(v)}`);
-    if (typeof raw.cwd === "string") lines.push(`cwd ${shellWord(raw.cwd)}`);
-  }
-  const text = lines.join("\n");
-  return text.length > MAX_DISPLAY_CHARS ? `${text.slice(0, MAX_DISPLAY_CHARS)}\u2026 (${text.length - MAX_DISPLAY_CHARS} more characters; read the file before approving)` : text;
-}
-var INHERITED_ENV = {
-  posix: ["HOME", "LOGNAME", "PATH", "SHELL", "TERM", "USER", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ"],
-  win32: [
-    "APPDATA",
-    "COMSPEC",
-    "HOMEDRIVE",
-    "HOMEPATH",
-    "LOCALAPPDATA",
-    "PATH",
-    "PATHEXT",
-    "PROCESSOR_ARCHITECTURE",
-    "PROGRAMFILES",
-    "SYSTEMDRIVE",
-    "SYSTEMROOT",
-    "TEMP",
-    "TMP",
-    "USERNAME",
-    "USERPROFILE",
-    "WINDIR"
-  ]
-};
-function mcpServerEnv(own = {}, source = process.env, platform2 = process.platform) {
-  const env = {};
-  const wanted = INHERITED_ENV[platform2 === "win32" ? "win32" : "posix"];
-  const byName = new Map(Object.keys(source).map((k) => [platform2 === "win32" ? k.toUpperCase() : k, k]));
-  for (const name of wanted) {
-    const key = byName.get(name);
-    const value = key === void 0 ? void 0 : source[key];
-    if (value !== void 0 && !value.startsWith("()")) env[name] = value;
-  }
-  return { ...env, ...own };
-}
-function mcpApprovalsPath() {
-  return join2(homedir2(), ".clixad", "mcp-approvals.json");
-}
-function workspaceKey(root) {
-  try {
-    return realpathSync.native(root);
-  } catch {
-    return resolve(root);
-  }
-}
-function readApprovals() {
-  try {
-    const parsed = JSON.parse(readFileSync3(mcpApprovalsPath(), "utf8"));
-    if (parsed?.version === 1 && parsed.projects && typeof parsed.projects === "object") return parsed;
-  } catch {
-  }
-  return { version: 1, projects: {} };
-}
-function mcpDecision(root, name, fingerprint2) {
-  const entry = readApprovals().projects[workspaceKey(root)]?.[name];
-  return entry && entry.fingerprint === fingerprint2 ? entry.decision : void 0;
-}
-function recordMcpDecision(root, servers, decision, at = /* @__PURE__ */ new Date()) {
-  const file = readApprovals();
-  const key = workspaceKey(root);
-  const project = file.projects[key] ??= {};
-  for (const server of servers) project[server.name] = { fingerprint: server.fingerprint, decision, at: at.toISOString() };
-  const path = mcpApprovalsPath();
-  mkdirSync2(dirname2(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync2(tmp, `${JSON.stringify(file, null, 2)}
-`, { encoding: "utf8", mode: 384 });
-  renameSync2(tmp, path);
-}
-var StdioTransport = class {
-  child;
-  buffer = "";
-  stderr = [];
-  seq = 0;
-  pending = /* @__PURE__ */ new Map();
-  exited;
-  constructor(config, root) {
-    this.child = spawn3(config.command, config.args ?? [], {
-      cwd: config.cwd ?? root,
-      // What a program needs to run plus what the entry names, and never the
-      // rest of ours: this process's environment holds whatever the user
-      // exported, API keys included, and a server is somebody else's program.
-      // `shell: false` on purpose: the command and its args are already
-      // separate, so there is nothing for a shell to re-split, and a path with
-      // a space in it would be split if there were.
-      env: mcpServerEnv(config.env),
-      stdio: ["pipe", "pipe", "pipe"],
-      windowsHide: true,
-      // npx and friends are .cmd shims on Windows, which CreateProcess cannot
-      // run without a shell. Everywhere else this stays off.
-      shell: process.platform === "win32"
-    });
-    this.child.stdout?.setEncoding("utf8");
-    this.child.stdout?.on("data", (chunk) => this.onData(chunk));
-    this.child.stderr?.setEncoding("utf8");
-    this.child.stderr?.on("data", (chunk) => {
-      for (const line of chunk.split("\n")) {
-        if (!line.trim()) continue;
-        this.stderr.push(line.trim());
-        if (this.stderr.length > MAX_STDERR_LINES) this.stderr.shift();
-      }
-    });
-    this.child.on("error", (err) => this.fail(`could not start: ${err.message}`));
-    this.child.on("close", (code) => this.fail(`server exited with code ${code ?? "null"}`));
-  }
-  fail(reason) {
-    this.exited ??= reason;
-    for (const [, p] of this.pending) p.reject(new McpError(reason));
-    this.pending.clear();
-  }
-  onData(chunk) {
-    this.buffer += chunk;
-    let nl;
-    while ((nl = this.buffer.indexOf("\n")) !== -1) {
-      const line = this.buffer.slice(0, nl).trim();
-      this.buffer = this.buffer.slice(nl + 1);
-      if (!line) continue;
-      let msg;
-      try {
-        msg = JSON.parse(line);
-      } catch {
-        continue;
-      }
-      if (msg.id === void 0 || msg.id === null) continue;
-      const waiting = this.pending.get(Number(msg.id));
-      if (!waiting) continue;
-      this.pending.delete(Number(msg.id));
-      if (msg.error) waiting.reject(new McpError(msg.error.message ?? `error ${msg.error.code ?? ""}`.trim()));
-      else waiting.resolve(msg.result);
-    }
-  }
-  request(method, params, timeoutMs, signal) {
-    if (this.exited) return Promise.reject(new McpError(this.exited));
-    const id = ++this.seq;
-    const payload = JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n";
-    return new Promise((resolve6, reject) => {
-      const settle = (fn) => {
-        clearTimeout(timer);
-        signal?.removeEventListener("abort", onAbort);
-        this.pending.delete(id);
-        fn();
-      };
-      const timer = setTimeout(
-        () => settle(() => reject(new McpError(`${method} timed out after ${Math.round(timeoutMs / 1e3)}s`))),
-        timeoutMs
-      );
-      const onAbort = () => settle(() => reject(new McpError("cancelled")));
-      signal?.addEventListener("abort", onAbort, { once: true });
-      this.pending.set(id, {
-        resolve: (v) => settle(() => resolve6(v)),
-        reject: (e) => settle(() => reject(e))
-      });
-      this.child.stdin?.write(payload, (err) => {
-        if (err) settle(() => reject(new McpError(`write failed: ${err.message}`)));
-      });
-    });
-  }
-  async notify(method, params) {
-    if (this.exited) return;
-    this.child.stdin?.write(JSON.stringify({ jsonrpc: "2.0", method, params }) + "\n");
-  }
-  async close() {
-    this.exited ??= "closed";
-    this.pending.clear();
-    try {
-      this.child.stdin?.end();
-    } catch {
-    }
-    const child = this.child;
-    if (child.exitCode === null && child.signalCode === null) {
-      setTimeout(() => {
-        try {
-          child.kill("SIGKILL");
-        } catch {
-        }
-      }, 2e3).unref();
-    }
-  }
-  diagnostics() {
-    return this.stderr.join("\n");
-  }
-};
-var HttpTransport = class {
-  constructor(config) {
-    this.config = config;
-  }
-  config;
-  session;
-  seq = 0;
-  closed = false;
-  headers() {
-    return {
-      "Content-Type": "application/json",
-      Accept: "application/json, text/event-stream",
-      "MCP-Protocol-Version": PROTOCOL_VERSION,
-      ...this.session ? { "Mcp-Session-Id": this.session } : {},
-      ...this.config.headers ?? {}
-    };
-  }
-  async post(body, timeoutMs, signal) {
-    const timer = new AbortController();
-    const timeout = setTimeout(() => timer.abort(), timeoutMs);
-    const combined = signal ? AbortSignal.any([signal, timer.signal]) : timer.signal;
-    try {
-      return await fetch(this.config.url, {
-        method: "POST",
-        headers: this.headers(),
-        body: JSON.stringify(body),
-        signal: combined
-      });
-    } catch (err) {
-      if (timer.signal.aborted && !signal?.aborted) {
-        throw new McpError(`no response within ${Math.round(timeoutMs / 1e3)}s`);
-      }
-      throw new McpError(`request failed: ${err.message}`);
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-  async request(method, params, timeoutMs, signal) {
-    if (this.closed) throw new McpError("closed");
-    const id = ++this.seq;
-    const res = await this.post({ jsonrpc: "2.0", id, method, params }, timeoutMs, signal);
-    const issued = res.headers.get("mcp-session-id");
-    if (issued) this.session = issued;
-    if (!res.ok) throw new McpError(`http ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`);
-    const type = (res.headers.get("content-type") ?? "").toLowerCase();
-    const msg = type.includes("text/event-stream") ? await readSseResponse(res, id) : await res.json().catch(() => null);
-    if (!msg) throw new McpError(`${method}: no JSON-RPC response in the reply`);
-    if (msg.error) throw new McpError(msg.error.message ?? `error ${msg.error.code ?? ""}`.trim());
-    return msg.result;
-  }
-  async notify(method, params) {
-    if (this.closed) return;
-    await this.post({ jsonrpc: "2.0", method, params }, 1e4).catch(() => void 0);
-  }
-  async close() {
-    this.closed = true;
-  }
-  diagnostics() {
-    return "";
-  }
-};
-async function readSseResponse(res, id) {
-  if (!res.body) return null;
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  try {
-    for (; ; ) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let idx;
-      while ((idx = buffer.indexOf("\n\n")) !== -1) {
-        const frame = buffer.slice(0, idx);
-        buffer = buffer.slice(idx + 2);
-        for (const line of frame.split("\n")) {
-          if (!line.startsWith("data:")) continue;
-          try {
-            const msg = JSON.parse(line.slice(5).trim());
-            if (msg.id !== void 0 && Number(msg.id) === id) return msg;
-          } catch {
-          }
-        }
-      }
-    }
-  } finally {
-    await reader.cancel().catch(() => void 0);
-  }
-  return null;
-}
-var McpServerConnection = class {
-  constructor(name, config, root, origin, held) {
-    this.name = name;
-    this.config = config;
-    this.root = root;
-    this.origin = origin;
-    this.state = held ?? "connecting";
-  }
-  name;
-  config;
-  root;
-  origin;
-  state;
-  error;
-  tools = [];
-  /**
-   * Created by `connect()` and nowhere else, because creating a stdio
-   * transport *is* starting the program. A held connection never has one.
-   */
-  transport;
-  get kind() {
-    return isHttpConfig(this.config) ? "http" : "stdio";
-  }
-  /** Lift the hold, after the user approved. Starts nothing by itself. */
-  release() {
-    if (this.state === "unapproved" || this.state === "declined") this.state = "connecting";
-  }
-  /** Remember a refusal, so `/mcp` can say why it is not running. */
-  decline() {
-    if (this.state === "unapproved") this.state = "declined";
-  }
-  async connect(timeoutMs = CONNECT_TIMEOUT_MS) {
-    if (this.state !== "connecting" || this.transport) return;
-    const transport = isHttpConfig(this.config) ? new HttpTransport(this.config) : new StdioTransport(this.config, this.root);
-    this.transport = transport;
-    try {
-      await transport.request(
-        "initialize",
-        {
-          protocolVersion: PROTOCOL_VERSION,
-          capabilities: {},
-          clientInfo: { name: "clixad", version: "1" }
-        },
-        timeoutMs
-      );
-      await transport.notify("notifications/initialized", {});
-      const listed = await transport.request("tools/list", {}, timeoutMs);
-      this.tools = (listed?.tools ?? []).filter(
-        (t) => typeof t?.name === "string" && t.name.length > 0
-      ).map((t) => ({
-        qualified: "",
-        // assigned by the hub, which is what can see collisions
-        server: this.name,
-        name: t.name,
-        ...typeof t.description === "string" ? { description: t.description } : {},
-        ...t.inputSchema && typeof t.inputSchema === "object" ? { inputSchema: t.inputSchema } : {}
-      }));
-      if (this.state !== "connecting") return;
-      this.state = "ready";
-    } catch (err) {
-      if (this.state !== "connecting") return;
-      this.state = "failed";
-      const diagnostics = transport.diagnostics();
-      this.error = err.message + (diagnostics ? `
-  ${diagnostics.split("\n").slice(-3).join("\n  ")}` : "");
-      await transport.close().catch(() => void 0);
-    }
-  }
-  async call(tool, args, timeoutMs, signal) {
-    if (this.state !== "ready" || !this.transport) throw new McpError(`server "${this.name}" is ${this.state}`);
-    const raw = await this.transport.request(
-      "tools/call",
-      { name: tool, arguments: args ?? {} },
-      timeoutMs,
-      signal
-    );
-    const result = renderContent(raw?.content, raw?.structuredContent);
-    if (raw?.isError) throw new McpError(result.text || "the tool reported an error");
-    return result;
-  }
-  async close() {
-    this.state = "closed";
-    await this.transport?.close().catch(() => void 0);
-  }
-};
-function renderContent(content, structured) {
-  const images = [];
-  const parts = [];
-  for (const item of Array.isArray(content) ? content : []) {
-    const part = item;
-    if (part?.type === "text" && typeof part.text === "string") {
-      parts.push(part.text);
-      continue;
-    }
-    if (part?.type === "image" && typeof part.data === "string") {
-      const mimeType = typeof part.mimeType === "string" ? part.mimeType : "image/png";
-      images.push({ data: part.data, mimeType });
-      parts.push(`[image: ${mimeType}]`);
-      continue;
-    }
-    if (part?.type === "resource") {
-      const res = part.resource;
-      if (typeof res?.text === "string") parts.push(res.text);
-      else if (typeof res?.uri === "string") parts.push(`[resource: ${res.uri}]`);
-      continue;
-    }
-    if (part !== void 0) parts.push(JSON.stringify(part));
-  }
-  if (!parts.length && structured !== void 0) parts.push(JSON.stringify(structured, null, 2));
-  const text = parts.join("\n").trim();
-  return {
-    text: text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}
-\u2026 [result truncated]` : text,
-    images
-  };
-}
-function qualifiedToolName(server, tool) {
-  const clean = (s) => s.replace(/[^A-Za-z0-9_-]/g, "_");
-  const name = `mcp__${clean(server)}__${clean(tool)}`;
-  return name.length <= 64 ? name : name.slice(0, 64);
-}
-function isMcpToolName(name) {
-  return name.startsWith("mcp__");
-}
-var McpHub = class _McpHub {
-  constructor(servers, root) {
-    this.servers = servers;
-    this.root = root;
-  }
-  servers;
-  root;
-  /**
-   * Connect to every server given, in parallel, and never reject.
-   *
-   * For servers the caller has already decided may run; a config read from
-   * disk goes through `fromConfig`, which holds the repository's servers.
-   * Parallel because a slow server must not delay the others, and one that
-   * cannot start must not delay anything: the whole point is that the REPL opens
-   * whether or not somebody's Docker daemon is running today.
-   */
-  static async connect(servers, opts = { root: process.cwd() }) {
-    const connections = Object.entries(servers).map(([name, config]) => new McpServerConnection(name, config, opts.root));
-    const hub = new _McpHub(connections, opts.root);
-    await hub.startReleased(opts.timeoutMs);
-    return hub;
-  }
-  /**
-   * A hub for the config on disk, with nothing started yet.
-   *
-   * A server from `~/.clixad/mcp.json` is ready to start. A server from the
-   * workspace is held unless the user approved this exact entry for this
-   * workspace before, and stays held if they declined it. `startReleased`
-   * then starts what may start; `approve` releases the rest.
-   */
-  static fromConfig(loaded, opts) {
-    const connections = Object.entries(loaded.servers).map(([name, config]) => {
-      const origin = loaded.origins[name];
-      let held;
-      if (!origin || origin.scope !== "user") {
-        const decision = origin ? mcpDecision(opts.root, name, origin.fingerprint) : void 0;
-        held = decision === "approved" ? void 0 : decision === "declined" ? "declined" : "unapproved";
-      }
-      return new McpServerConnection(name, config, opts.root, origin, held);
-    });
-    return new _McpHub(connections, opts.root);
-  }
-  /** An empty hub — what a run with no config, or a scripted run, gets. */
-  static empty() {
-    return new _McpHub([], process.cwd());
-  }
-  /**
-   * Start every server that may start and has not been, in parallel. Returns
-   * the ones it started, so the caller can say how each one went.
-   */
-  async startReleased(timeoutMs) {
-    const starting = this.servers.filter((s) => s.state === "connecting");
-    await Promise.all(starting.map((c) => c.connect(timeoutMs)));
-    this.assignNames();
-    const names = new Set(starting.map((s) => s.name));
-    return this.status().filter((s) => names.has(s.name));
-  }
-  /**
-   * Give every listed tool its model-facing name. Names already given keep
-   * theirs, so a server approved later cannot rename a tool the model has
-   * already been told about. A collision (two servers with the same tool, or
-   * two long names that truncate together) is broken deterministically.
-   */
-  assignNames() {
-    const taken = new Set(this.servers.flatMap((s) => s.tools.map((t) => t.qualified)).filter(Boolean));
-    for (const conn of this.servers) {
-      for (const tool of conn.tools) {
-        if (tool.qualified) continue;
-        let name = qualifiedToolName(conn.name, tool.name);
-        for (let i = 2; taken.has(name); i++) name = `${name.slice(0, 61)}_${i}`;
-        taken.add(name);
-        tool.qualified = name;
-      }
-    }
-  }
-  /** The servers waiting for the user, with what the prompt shows. */
-  pending(opts = {}) {
-    return this.servers.filter((s) => s.state === "unapproved" || opts.includeDeclined && s.state === "declined").map((s) => ({
-      name: s.name,
-      file: s.origin?.file ?? "",
-      display: s.origin?.display ?? "",
-      variables: s.origin?.variables ?? [],
-      fingerprint: s.origin?.fingerprint ?? ""
-    }));
-  }
-  /**
-   * The user approved these held servers: remember it (bound to each entry as
-   * written) when asked to, and start them. Names that are not held are
-   * ignored. Returns how each one started.
-   */
-  async approve(names, opts) {
-    const chosen = this.held(names);
-    if (opts.remember) this.remember(chosen, "approved");
-    for (const s of chosen) s.release();
-    return this.startReleased(opts.timeoutMs);
-  }
-  /** The user declined these held servers: remember it, so they are not asked about again until the entry changes. */
-  decline(names) {
-    const chosen = this.held(names).filter((s) => s.state === "unapproved");
-    this.remember(chosen, "declined");
-    for (const s of chosen) s.decline();
-  }
-  held(names) {
-    const wanted = new Set(names);
-    return this.servers.filter((s) => wanted.has(s.name) && (s.state === "unapproved" || s.state === "declined"));
-  }
-  remember(servers, decision) {
-    const entries = servers.filter((s) => s.origin).map((s) => ({ name: s.name, fingerprint: s.origin.fingerprint }));
-    if (!entries.length) return;
-    try {
-      recordMcpDecision(this.root, entries, decision);
-    } catch {
-    }
-  }
-  tools() {
-    return this.servers.filter((s) => s.state === "ready").flatMap((s) => s.tools);
-  }
-  /** The tool schema entries to advertise, in OpenAI function-tool shape. */
-  toolSchemas() {
-    return this.tools().map((t) => ({
-      type: "function",
-      function: {
-        name: t.qualified,
-        description: `[MCP: ${t.server}] ${t.description ?? t.name}`.slice(0, 1024),
-        // A tool with no schema takes no arguments as far as we can tell; an
-        // absent `parameters` is what OpenAI's format uses for that.
-        parameters: t.inputSchema ?? { type: "object", properties: {} }
-      }
-    }));
-  }
-  find(qualified) {
-    for (const server of this.servers) {
-      const tool = server.tools.find((t) => t.qualified === qualified);
-      if (tool) return { server, tool };
-    }
-    return void 0;
-  }
-  async call(qualified, args, signal) {
-    const found = this.find(qualified);
-    if (!found) {
-      const known = this.tools().map((t) => t.qualified);
-      throw new McpError(
-        known.length ? `unknown MCP tool ${qualified} \u2014 available: ${known.join(", ")}` : `unknown MCP tool ${qualified} \u2014 no MCP servers are connected`
-      );
-    }
-    return found.server.call(found.tool.name, args, callTimeoutMs(), signal);
-  }
-  status() {
-    return this.servers.map((s) => ({
-      name: s.name,
-      state: s.state,
-      transport: s.kind,
-      toolCount: s.tools.length,
-      ...s.error ? { error: s.error } : {}
-    }));
-  }
-  async close() {
-    await Promise.all(this.servers.map((s) => s.close()));
-  }
-};
-function callTimeoutMs() {
-  const raw = Number(process.env.CLIXAD_MCP_TIMEOUT);
-  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_CALL_TIMEOUT_MS;
 }
 
 // src/tools.ts
@@ -7486,6 +7505,7 @@ export {
   jsonBytes,
   mentionRoom,
   loadMcpConfig,
+  loadMcpFile,
   McpHub,
   safeResolve,
   TOOLS,

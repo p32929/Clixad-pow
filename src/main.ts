@@ -58,6 +58,7 @@ import { TERMS_NOTICE, parseLoginArgs, performLogin } from "./login.ts";
 import { freeAlternativeLine, freeModelToName, HOW_IT_WORKS, walletSummaryLines } from "./free-tier.ts";
 import { compactionCost, NO_SEARCH_INSTRUCTION, runAgent, type AgentEvent } from "./agent.ts";
 import { toolSchemaFor } from "./tools.ts";
+import { loadMcpFile, McpHub } from "./mcp.ts";
 import { collectContext, shouldSuggestInit } from "./context.ts";
 import { allowAll } from "./permissions.ts";
 import { TodoList } from "./todos.ts";
@@ -148,7 +149,10 @@ async function main() {
       return repl(client, config, { task: rest.join(" ").trim() || undefined, notices: configNotices });
     case "-p":
     case "--print":
-      return printCmd(client, config, rest.join(" ").trim());
+      {
+      const [task, file] = takeMcpConfig(rest);
+      return printCmd(client, config, task, file);
+    }
     case "-c":
     case "--continue":
       return repl(client, config, { resume: "latest", notices: configNotices });
@@ -610,7 +614,20 @@ async function ask(client: GatewayClient, config: CliConfig, prompt: string) {
  * has nobody to ask. `ask_user` and `exit_plan_mode` fail at once with a note
  * telling the model to carry on, so nothing here waits for a person.
  */
-async function printCmd(client: GatewayClient, config: CliConfig, task: string) {
+/** Pull `--mcp-config <file>` out of the `-p` arguments: [task, file]. */
+function takeMcpConfig(args: string[]): [string, string | undefined] {
+  const rest: string[] = [];
+  let file: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (a === "--mcp-config") file = args[++i];
+    else if (a.startsWith("--mcp-config=")) file = a.slice("--mcp-config=".length);
+    else rest.push(a);
+  }
+  return [rest.join(" ").trim(), file];
+}
+
+async function printCmd(client: GatewayClient, config: CliConfig, task: string, mcpFile?: string) {
   if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad-pow login` first."));
   if (!task) return console.error(c.red('usage: clixad-pow -p "describe a task"'));
   // Ask what this gateway can do before assembling the tools: with no search
@@ -618,6 +635,16 @@ async function printCmd(client: GatewayClient, config: CliConfig, task: string) 
   // round-trip's worth of error.
   const catalog = await client.models().catch(() => undefined);
   const capabilities = catalog ? client.capabilities : undefined;
+
+  // `--mcp-config <file>`: start exactly these servers for this run. The flag is
+  // the approval, so there is no per-project prompt.
+  let mcp = McpHub.empty();
+  if (mcpFile) {
+    const loaded = loadMcpFile(mcpFile);
+    for (const e of loaded.errors) console.error(c.yellow(`mcp: ${e}`));
+    mcp = await McpHub.connect(loaded.servers, { root: process.cwd() });
+    for (const s of mcp.status()) if (s.state !== "ready") console.error(c.yellow(`mcp: ${s.name} ${s.state}${s.error ? `: ${s.error}` : ""}`));
+  }
 
   try {
     const res = await runAgent(client, task, {
@@ -627,13 +654,14 @@ async function printCmd(client: GatewayClient, config: CliConfig, task: string) 
       systemPrompt:
         collectContext(process.cwd()).systemPrompt +
         (capabilities?.web_search ? "" : `\n\n${NO_SEARCH_INSTRUCTION}`),
-      tools: () => toolSchemaFor("normal", [], { webSearch: capabilities?.web_search === true }),
+      tools: () => toolSchemaFor("normal", mcp.toolSchemas(), { webSearch: capabilities?.web_search === true }),
       permit: allowAll,
+      mcp,
       // The REPL's `/steps` setting, so a long run gets as far here as there.
       maxSteps: maxStepsOf(config),
       // Research works headlessly and is worth having here: the tools that need
       // a person — `ask_user` and `exit_plan_mode` — fail at once and say so
-      // rather than waiting. MCP is not wired into headless runs.
+      // rather than waiting. MCP servers come only from `--mcp-config`.
       webSearch: (query, opts) => client.webSearch(query, opts),
       webSearchAvailable: capabilities?.web_search === true,
       todos: new TodoList(),
@@ -694,6 +722,7 @@ async function printCmd(client: GatewayClient, config: CliConfig, task: string) 
     // never return the shell prompt. The `process.on("exit")` hook cannot help:
     // it fires once Node has already decided to go.
     shells.killAll();
+    await mcp.close().catch(() => {});
   }
 }
 
@@ -1011,7 +1040,7 @@ function printHelp() {
     ['"<task>"', "", "the same, with a task already running"],
     ["--continue", "", "resume the last session in this directory"],
     ["--resume", "[id]", "list saved sessions, or resume one"],
-    ["-p", '"<task>"', "headless agent run (read-only tools)"],
+    ["-p", '"<task>" [--mcp-config <file>]', "headless agent run; --mcp-config starts the MCP servers in that file"],
     ["ask", '"<prompt>"', "one-shot answer, no tools"],
     ["models", "", "models with credit prices, and which are free today"],
     ["model", "<id>", "set the default model"],

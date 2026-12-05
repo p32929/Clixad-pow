@@ -47,6 +47,13 @@ npx github:p32929/Clixad-pow
 
 Then run `clixad-pow`. Headless `clixad-pow -p "<task>"` allows every tool.
 
+Headless runs can load MCP servers for that run only:
+`clixad-pow -p "<task>" --mcp-config servers.json`. The file is Claude-Code format
+(`{"mcpServers": {"name": {"command": "...", "args": [], "env": {}}}}` for stdio, or
+`{"type": "http", "url": "...", "headers": {}}` for http); both are supported. The flag is
+the approval, so nothing is asked, and the tools appear as `mcp__<server>__<tool>`.
+A server that fails to start prints one `mcp:` warning on stderr and the run carries on.
+
 When a newer version is out, the REPL says so once a day. `/update` does not install it: re-run the
 global install command above.
 

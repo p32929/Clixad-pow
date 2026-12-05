@@ -5,6 +5,7 @@ import {
   HOW_IT_WORKS,
   IDENTITY_KEYS,
   MaintenanceError,
+  McpHub,
   NO_PREMIUM_CREDITS,
   NO_SEARCH_INSTRUCTION,
   PaywallError,
@@ -34,6 +35,7 @@ import {
   ledgerReasonLabel,
   listSessions,
   loadConfig,
+  loadMcpFile,
   loadSession,
   maxStepsOf,
   openBrowser,
@@ -62,7 +64,7 @@ import {
   toolSchemaFor,
   usd,
   walletSummaryLines
-} from "./chunk-PGOZP6IK.mjs";
+} from "./chunk-HSQWD6JS.mjs";
 
 // src/tui/load.ts
 import * as nodeModule from "node:module";
@@ -141,7 +143,7 @@ async function withProductionReact(load) {
 }
 function loadTui() {
   boundInkCaches();
-  return withProductionReact(() => import("./tui-PSDAXTCN.mjs"));
+  return withProductionReact(() => import("./tui-N7AVGHZG.mjs"));
 }
 
 // src/title.ts
@@ -214,8 +216,10 @@ async function main() {
     case "agent":
       return repl(client, config, { task: rest.join(" ").trim() || void 0, notices: configNotices });
     case "-p":
-    case "--print":
-      return printCmd(client, config, rest.join(" ").trim());
+    case "--print": {
+      const [task, file] = takeMcpConfig(rest);
+      return printCmd(client, config, task, file);
+    }
     case "-c":
     case "--continue":
       return repl(client, config, { resume: "latest", notices: configNotices });
@@ -504,11 +508,29 @@ async function ask(client, config, prompt) {
   const messages = [{ role: "user", content: prompt }];
   await runTurn(client, config, messages);
 }
-async function printCmd(client, config, task) {
+function takeMcpConfig(args) {
+  const rest = [];
+  let file;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === "--mcp-config") file = args[++i];
+    else if (a.startsWith("--mcp-config=")) file = a.slice("--mcp-config=".length);
+    else rest.push(a);
+  }
+  return [rest.join(" ").trim(), file];
+}
+async function printCmd(client, config, task, mcpFile) {
   if (!config.token) return console.log(c.yellow("Not logged in. Run `clixad-pow login` first."));
   if (!task) return console.error(c.red('usage: clixad-pow -p "describe a task"'));
   const catalog = await client.models().catch(() => void 0);
   const capabilities = catalog ? client.capabilities : void 0;
+  let mcp = McpHub.empty();
+  if (mcpFile) {
+    const loaded = loadMcpFile(mcpFile);
+    for (const e of loaded.errors) console.error(c.yellow(`mcp: ${e}`));
+    mcp = await McpHub.connect(loaded.servers, { root: process.cwd() });
+    for (const s of mcp.status()) if (s.state !== "ready") console.error(c.yellow(`mcp: ${s.name} ${s.state}${s.error ? `: ${s.error}` : ""}`));
+  }
   try {
     const res = await runAgent(client, task, {
       model: config.model,
@@ -517,13 +539,14 @@ async function printCmd(client, config, task) {
       systemPrompt: collectContext(process.cwd()).systemPrompt + (capabilities?.web_search ? "" : `
 
 ${NO_SEARCH_INSTRUCTION}`),
-      tools: () => toolSchemaFor("normal", [], { webSearch: capabilities?.web_search === true }),
+      tools: () => toolSchemaFor("normal", mcp.toolSchemas(), { webSearch: capabilities?.web_search === true }),
       permit: allowAll,
+      mcp,
       // The REPL's `/steps` setting, so a long run gets as far here as there.
       maxSteps: maxStepsOf(config),
       // Research works headlessly and is worth having here: the tools that need
       // a person — `ask_user` and `exit_plan_mode` — fail at once and say so
-      // rather than waiting. MCP is not wired into headless runs.
+      // rather than waiting. MCP servers come only from `--mcp-config`.
       webSearch: (query, opts) => client.webSearch(query, opts),
       webSearchAvailable: capabilities?.web_search === true,
       todos: new TodoList(),
@@ -568,6 +591,8 @@ agent error: ${err.message}`));
     process.exitCode = 1;
   } finally {
     shells.killAll();
+    await mcp.close().catch(() => {
+    });
   }
 }
 function printAgentEvent(event) {
@@ -784,7 +809,7 @@ function printHelp() {
     ['"<task>"', "", "the same, with a task already running"],
     ["--continue", "", "resume the last session in this directory"],
     ["--resume", "[id]", "list saved sessions, or resume one"],
-    ["-p", '"<task>"', "headless agent run (read-only tools)"],
+    ["-p", '"<task>" [--mcp-config <file>]', "headless agent run; --mcp-config starts the MCP servers in that file"],
     ["ask", '"<prompt>"', "one-shot answer, no tools"],
     ["models", "", "models with credit prices, and which are free today"],
     ["model", "<id>", "set the default model"],

@@ -125,7 +125,7 @@ import {
   webSearchCostLine,
   welcomeBanner,
   withCompactAdvice
-} from "./chunk-PGOZP6IK.mjs";
+} from "./chunk-HSQWD6JS.mjs";
 
 // src/tui/index.tsx
 import "react";

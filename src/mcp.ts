@@ -185,6 +185,31 @@ export function loadMcpConfig(root: string): LoadedMcpConfig {
   return { servers, origins, sources, errors };
 }
 
+/**
+ * The servers of one explicit config file (`-p --mcp-config <file>`). Passing
+ * the flag is the approval, so these start at once. Never throws: a bad file or
+ * entry comes back in `errors`.
+ */
+export function loadMcpFile(path: string): { servers: Record<string, McpServerConfig>; errors: string[] } {
+  const servers: Record<string, McpServerConfig> = {};
+  const errors: string[] = [];
+  let declared: unknown;
+  try {
+    declared = (JSON.parse(readFileSync(path, "utf8")) as { mcpServers?: unknown } | null)?.mcpServers;
+  } catch (err) {
+    return { servers, errors: [`${short(path)}: ${(err as Error).message}`] };
+  }
+  if (typeof declared !== "object" || declared === null || Array.isArray(declared)) {
+    return { servers, errors: [`${short(path)}: no "mcpServers" object`] };
+  }
+  for (const [name, raw] of Object.entries(declared)) {
+    const config = validateServer(name, raw);
+    if (typeof config === "string") errors.push(`${short(path)}: ${config}`);
+    else servers[name] = config;
+  }
+  return { servers, errors };
+}
+
 /** A validated server config, or the reason it is not one. */
 function validateServer(name: string, raw: unknown): McpServerConfig | string {
   // A name is printed in notices and in the approval prompt, so one carrying an
